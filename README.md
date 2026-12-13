@@ -87,6 +87,14 @@ scraper/seats.py     seat availability per CRN
   when the course has run ("every fall since 2018; Spring '20").
 - **Your own events** — club meetings, a job, the gym: they sit in the timetable, count in
   clash checks and the optimiser, and go into the calendar file and the image.
+- **Grades** — per term, a card for every course in the timetable: paste the Assessment table
+  from the course's syllabus (copied from the SU Members view; the syllabus pages need a university
+  login, so they aren't scraped) or add components by hand, then type "got / out of" for each
+  quiz, midterm and final. It shows the average so far, points earned of points graded, the best
+  still possible and, with a target, what the rest needs. Below, every class held so far (from the
+  academic calendar: holidays skipped, make-up days added) can be marked attended or missed, with
+  the attendance rate per course and overall; this week's classes sit at the top for quick ticks.
+  Kept in the browser, in `store.grades`, and in backups.
 - **Finals** — exam dates sit next to the timetable in date order, overlapping finals are
   flagged, and each course panel shows its own exam.
 - **Add to calendar** — exports an .ics with one repeating event per class in Europe/Istanbul

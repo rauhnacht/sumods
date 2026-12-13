@@ -669,7 +669,7 @@ textarea.paste { width: 100%; min-height: 72px; border: 1px solid var(--rule); b
 
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(6, 1fr);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(12px); border-top: 1px solid var(--rule);
   padding-bottom: calc(env(safe-area-inset-bottom, 0px));
@@ -773,3 +773,63 @@ footer a { color: inherit; }
 #preview-events { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 #preview-events[hidden] { display: none; }
 #set-token { flex: 1 1 180px; min-width: 0; padding: 7px 10px; border: 1px solid var(--line, #8884); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+
+/* ---------------------------------------------------------------- grades & attendance */
+#grades-body { display: grid; gap: 12px; padding-bottom: 24px; }
+.gr-top { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center; padding: 14px 16px; }
+.gr-title { font-size: 17px; margin: 0 0 4px; }
+.gr-overall { display: flex; gap: 10px; align-items: center; }
+.gr-muted { color: var(--ink-3); font-size: 12.5px; }
+.gr-att-pct { font-size: 22px; font-weight: 800; color: var(--ok); }
+.gr-att-pct.low { color: var(--clash); }
+.gr-card { padding: 12px 14px 14px; border-left: 4px solid var(--edge); }
+.gr-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: center; }
+.gr-code { font-size: 15px; color: var(--fg); background: var(--bg); border-radius: 6px; padding: 1px 7px; }
+.gr-links { display: flex; gap: 4px; flex-wrap: wrap; }
+.gr-links .btn { font-size: 12.5px; padding: 5px 10px; text-decoration: none; }
+.gr-paste { margin: 8px 0; display: grid; gap: 6px; }
+.gr-paste textarea { width: 100%; font: inherit; font-size: 13px; padding: 8px; border-radius: 8px; border: 1px solid var(--rule); background: var(--surface-2); color: inherit; resize: vertical; box-sizing: border-box; }
+.gr-paste-btns { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.gr-summary { margin: 10px 0 8px; }
+.gr-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; font-size: 13px; }
+.gr-big { font-size: 22px; font-weight: 800; }
+.gr-warn { color: var(--clash); font-weight: 600; }
+.gr-ok { color: var(--ok); font-weight: 600; }
+.gr-bar { height: 7px; border-radius: 99px; background: var(--surface-2); margin-top: 6px; display: flex; overflow: hidden; border: 1px solid var(--rule); }
+.gr-bar i { display: block; height: 100%; }
+.gr-bar .earned { background: var(--ok); }
+.gr-bar .lost { background: var(--clash); opacity: .55; }
+.gr-comps { display: grid; gap: 8px; }
+.gr-comp { border: 1px solid var(--rule); border-radius: 9px; padding: 8px 10px; }
+.gr-comp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gr-in { font: inherit; font-size: 13px; padding: 4px 7px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface-2); color: inherit; }
+.gr-name { font-weight: 700; min-width: 0; flex: 1 1 140px; }
+.gr-num { width: 64px; text-align: right; }
+.gr-num.small { width: 48px; }
+.gr-w, .gr-count, .gr-target, .gr-item label { font-size: 12.5px; color: var(--ink-2); display: inline-flex; gap: 4px; align-items: center; }
+.gr-comp-score { margin-left: auto; font-weight: 700; font-size: 13px; }
+.icon-x { border: 0; background: none; color: var(--ink-3); cursor: pointer; font-size: 13px; padding: 4px 6px; border-radius: 6px; }
+.icon-x:hover { background: var(--clash-soft); color: var(--clash); }
+.gr-items { display: grid; gap: 4px; margin-top: 6px; }
+.gr-item { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding-left: 4px; }
+.gr-item-label { font-size: 12.5px; min-width: 110px; color: var(--ink-2); }
+.gr-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+.gr-att { margin-top: 12px; border-top: 1px solid var(--rule); padding-top: 8px; }
+.gr-att summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 13.5px; }
+.gr-att .gr-att-pct { font-size: 15px; }
+.att-list { display: grid; gap: 2px; margin: 8px 0; max-height: 340px; overflow: auto; }
+.att-row { display: flex; gap: 10px; align-items: center; font-size: 13px; padding: 3px 4px; border-radius: 6px; }
+.att-row.open { background: var(--surface-2); }
+.att-date { min-width: 92px; font-weight: 600; }
+.att-date.today { color: var(--accent); }
+.att-time { color: var(--ink-3); min-width: 40px; }
+.att-type { min-width: 70px; color: var(--ink-2); }
+.att-where { flex: 1; }
+.att-btns { margin-left: auto; display: inline-flex; gap: 4px; }
+.att-btn { width: 30px; height: 26px; border-radius: 7px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink-3); cursor: pointer; font-weight: 700; }
+.att-btn.yes.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+.att-btn.no.on { background: var(--clash); border-color: var(--clash); color: #fff; }
+.gr-recent { padding: 12px 14px; }
+.gr-recent .reg-code { min-width: 70px; font-weight: 700; }
+.gr-paste[hidden] { display: none; }
+@media (max-width: 520px) { .gr-recent .att-where { display: none; } .gr-item-label { min-width: 0; flex-basis: 100%; } }

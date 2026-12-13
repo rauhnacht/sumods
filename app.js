@@ -3816,6 +3816,351 @@ async function saveTimetableImage(layout = 'rows') {
   }
 }
 
+/* ------------------------------------------------------------- grades & attendance */
+/*
+ * The Grades tab, per term: for each course in the timetable, the syllabus's grading components
+ * (Final 40%, Midterm 30%, Quiz 16% × 2 …) with a "got / out of" pair of boxes per assessment, and
+ * what that adds up to; and below, every class held so far, marked attended or missed.
+ *
+ * The syllabus pages need a university login, so the components aren't scraped: the student pastes
+ * the syllabus's Assessment table (copied from the SU Members view) and it's parsed here, or types
+ * the components in. Everything is kept in store.grades[term][code]:
+ *   { comps: [{ name, weight, items: [{ got, max }] }], target, att: { 'date|crn|start': 1 | 0 } }
+ */
+
+function gradeState(code, term = store.term) {
+  if (!store.grades) store.grades = {};
+  if (!store.grades[term]) store.grades[term] = {};
+  if (!store.grades[term][code]) store.grades[term][code] = { comps: [], att: {} };
+  const g = store.grades[term][code];
+  if (!Array.isArray(g.comps)) g.comps = [];
+  if (!g.att || typeof g.att !== 'object') g.att = {};
+  return g;
+}
+
+const numOrNull = (v) => {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Each assessment weighs weight / count; an assessment counts once both boxes hold a number and
+ * "out of" is above zero. graded = share of the course grade already decided, earned = points of it got. */
+function gradeTotals(g) {
+  let weightSum = 0, graded = 0, earned = 0;
+  for (const c of g.comps) {
+    const w = numOrNull(c.weight) || 0;
+    weightSum += w;
+    const items = c.items && c.items.length ? c.items : [{}];
+    const each = w / items.length;
+    items.forEach((it) => {
+      const got = numOrNull(it.got), max = numOrNull(it.max);
+      if (got === null || !max || max <= 0) return;
+      graded += each;
+      earned += each * Math.min(got / max, 1.5);    // allow bonus marks, but not a typo that runs away
+    });
+  }
+  const avg = graded > 0 ? (earned / graded) * 100 : null;
+  const target = numOrNull(g.target);
+  const left = weightSum - graded;
+  const need = target !== null && left > 0.0001 ? ((target - earned) / left) * 100 : null;
+  return { weightSum, graded, earned, avg, maxPossible: earned + left, left, target, need };
+}
+
+/** "Final 40%", "Quiz\t16%\t2", "Midterm %30 1", "Final Exam: 40 %" — one component per line. */
+function parseAssessment(text) {
+  const out = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.replace(/ /g, ' ').trim();
+    if (!line || /percentage|number of assessment|final grade for this course/i.test(line)) continue;
+    const m = /^(.{1,60}?)[\s:–-]+(?:%\s*(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s*%)(?:\s+(\d{1,2}))?\s*$/.exec(line);
+    if (!m) continue;
+    const name = m[1].replace(/[\s:–-]+$/, '').trim();
+    const weight = Number((m[2] || m[3]).replace(',', '.'));
+    if (!name || !(weight > 0) || weight > 100) continue;
+    const count = Math.min(Math.max(Number(m[4]) || 1, 1), 30);
+    out.push({ name, weight, items: Array.from({ length: count }, () => ({ got: '', max: '100' })) });
+  }
+  return out;
+}
+
+/** Every class of `code` held from the first day of classes up to `until` (holidays skipped, make-up
+ * Saturdays added), split by lecture / recitation / lab. Null without the term's academic calendar. */
+function classSessions(code, until = istanbulToday()) {
+  const cal = App.calendar;
+  if (!cal || !cal.classesStart || !cal.classesEnd) return null;
+  const blocks = planBlocks().filter((b) => b.kind === 'sel' && b.courseCode === code);
+  const last = until < cal.classesEnd ? until : cal.classesEnd;
+  const out = [];
+  for (let d = cal.classesStart; d <= last; d = addDaysISO(d, 1)) {
+    dayPlan(d, blocks, []).blocks.forEach((b) => {
+      if (b.off) return;
+      out.push({ date: d, key: `${d}|${b.crn}|${b.start}`, code: b.code, start: b.start, end: b.end, type: b.type, where: b.where });
+    });
+  }
+  return out;
+}
+
+function attendanceStats(sessions, att) {
+  let yes = 0, no = 0;
+  sessions.forEach((s) => { if (att[s.key] === 1) yes += 1; else if (att[s.key] === 0) no += 1; });
+  return { yes, no, held: sessions.length, unmarked: sessions.length - yes - no,
+    pct: yes + no ? (yes / (yes + no)) * 100 : null };
+}
+
+const gradeCodes = () => tt().order.filter((c) => {
+  const e = tt().courses[c];
+  return e && !e.hidden && App.idx.byCode.has(c);
+});
+const fmtPct = (n, digits = 1) => (n === null || n === undefined ? '—' : `${(Math.round(n * 10 ** digits) / 10 ** digits).toFixed(digits)}%`);
+const fmtPts = (n) => (Math.round(n * 100) / 100).toString();
+
+/** "82.5% (1/2)": the average mark of a component's assessments graded so far. */
+function compScoreText(c) {
+  const items = c.items && c.items.length ? c.items : [{}];
+  const done = items.filter((it) => numOrNull(it.got) !== null && numOrNull(it.max) > 0);
+  if (!done.length) return '';
+  const r = done.reduce((n, it) => n + numOrNull(it.got) / numOrNull(it.max), 0) / done.length;
+  return `${fmtPct(r * 100)}${done.length < items.length ? ` (${done.length}/${items.length})` : ''}`;
+}
+
+function gradeSummaryHTML(code) {
+  const g = gradeState(code);
+  const t = gradeTotals(g);
+  if (!g.comps.length) return '<span class="gr-muted">No grading components yet.</span>';
+  const parts = [
+    `<span class="gr-big">${t.avg === null ? '—' : fmtPct(t.avg)}</span><span class="gr-muted"> average so far</span>`,
+    `<span><b>${fmtPts(t.earned)}</b> / ${fmtPts(t.graded)} pts graded</span>`,
+    `<span>best possible <b>${fmtPts(t.maxPossible)}</b></span>`,
+  ];
+  const warn = Math.abs(t.weightSum - 100) > 0.01
+    ? `<span class="gr-warn" title="The components should add up to 100%">weights add up to ${fmtPts(t.weightSum)}%</span>` : '';
+  const need = t.target === null ? ''
+    : t.need === null ? (t.earned >= t.target ? `<span class="gr-ok">target ${fmtPts(t.target)} reached</span>` : '')
+      : t.need > 100 ? `<span class="gr-warn">${fmtPts(t.target)} is out of reach (needs ${fmtPct(t.need, 0)} on the rest)</span>`
+        : t.need <= 0 ? `<span class="gr-ok">${fmtPts(t.target)} is already secured</span>`
+          : `<span>for ${fmtPts(t.target)} you need <b>${fmtPct(t.need, 0)}</b> on the remaining ${fmtPts(t.left)} pts</span>`;
+  const bar = `<div class="gr-bar" title="${fmtPts(t.earned)} earned, ${fmtPts(t.graded - t.earned)} lost, ${fmtPts(t.left)} still open">
+    <i class="earned" style="width:${Math.max(0, Math.min(100, t.earned))}%"></i><i class="lost" style="width:${Math.max(0, Math.min(100, t.graded - t.earned))}%"></i></div>`;
+  return `<div class="gr-stats">${parts.join('')}${need}${warn}</div>${bar}`;
+}
+
+function attSummaryHTML(code, sessions) {
+  if (!sessions) return '';
+  const s = attendanceStats(sessions, gradeState(code).att);
+  if (!s.held) return '<span class="gr-muted">No classes held yet.</span>';
+  return `<span class="gr-att-pct ${s.pct !== null && s.pct < 70 ? 'low' : ''}">${fmtPct(s.pct, 0)}</span>
+    <span class="gr-muted">attended ${s.yes} of ${s.yes + s.no} marked${s.unmarked ? ` · ${s.unmarked} not marked` : ''} · ${s.held} held so far</span>`;
+}
+
+const TYPE_LETTER = (type) => (!type ? 'L' : type === 'R' ? 'R' : type === 'L' ? 'Lab' : type);
+
+function renderGrades() {
+  const host = $('#grades-body');
+  if (!host || !App.idx) return;
+  const codes = gradeCodes();
+  if (!codes.length) {
+    host.innerHTML = `<p class="empty-note">Add the courses you're taking in ${esc(App.idx.name)} to the timetable, and they show up here to track grades and attendance.</p>`;
+    return;
+  }
+  const today = istanbulToday();
+  const sessionsBy = Object.fromEntries(codes.map((c) => [c, classSessions(c, today)]));
+  const haveCal = codes.some((c) => sessionsBy[c]);
+
+  // overall attendance, and the recent classes still waiting for a tick
+  let allYes = 0, allNo = 0, allHeld = 0;
+  const recent = [];
+  codes.forEach((code) => {
+    const sessions = sessionsBy[code];
+    if (!sessions) return;
+    const att = gradeState(code).att;
+    const s = attendanceStats(sessions, att);
+    allYes += s.yes; allNo += s.no; allHeld += s.held;
+    sessions.filter((x) => x.date >= addDaysISO(today, -6)).forEach((x) => recent.push({ ...x, course: code, mark: att[x.key] }));
+  });
+  recent.sort((a, b) => b.date.localeCompare(a.date) || a.start - b.start);
+  const markBtns = (code, key, mark) => `<span class="att-btns">
+      <button type="button" class="att-btn yes${mark === 1 ? ' on' : ''}" data-att="${esc(code)}" data-key="${esc(key)}" data-v="1" title="Attended" aria-label="Attended">✓</button>
+      <button type="button" class="att-btn no${mark === 0 ? ' on' : ''}" data-att="${esc(code)}" data-key="${esc(key)}" data-v="0" title="Missed" aria-label="Missed">✕</button></span>`;
+
+  const head = `
+    <div class="gr-top card">
+      <div>
+        <h2 class="gr-title">Grades &amp; attendance · ${esc(App.idx.name)}</h2>
+        <p class="cat-sub">Paste the Assessment table from each course's syllabus (SU Members view) or type the components in, then fill in your marks as they come back. Everything stays in this browser.</p>
+      </div>
+      ${haveCal ? `<div class="gr-overall"><span class="gr-att-pct ${allYes + allNo && (allYes / (allYes + allNo)) * 100 < 70 ? 'low' : ''}">${allYes + allNo ? fmtPct((allYes / (allYes + allNo)) * 100, 0) : '—'}</span>
+        <span class="gr-muted">of your classes attended so far<br>${allYes} attended · ${allNo} missed · ${allHeld - allYes - allNo} not marked</span></div>` : ''}
+    </div>
+    ${haveCal && recent.length ? `<div class="card gr-recent">
+      <h3 class="side-head">This week's classes</h3>
+      ${recent.map((x) => `<div class="att-row${x.mark === undefined ? ' open' : ''}">
+        <span class="att-date${x.date === today ? ' today' : ''}">${esc(x.date === today ? 'Today' : dayLabel(x.date))}</span>
+        <span class="att-time">${esc(hhmm(x.start))}</span>
+        <span class="reg-code c${(entry(x.course) || {}).color || 0}">${esc(x.code)}</span>
+        <span class="gr-muted att-where">${esc(x.where || '')}</span>
+        ${markBtns(x.course, x.key, x.mark)}
+      </div>`).join('')}
+      <button type="button" class="btn quiet" data-att-all-week="1">Mark the unmarked ones as attended</button>
+    </div>` : ''}
+    ${!haveCal ? '<p class="cat-sub">Attendance needs this term\'s academic calendar (first and last day of classes, holidays), which isn\'t available for this term.</p>' : ''}`;
+
+  const card = (code) => {
+    const course = App.idx.byCode.get(code);
+    const e = tt().courses[code];
+    const g = gradeState(code);
+    const lecture = course.components.find((c) => !c.type) || course.components[0];
+    const sec = lecture && App.idx.byCrn.get(e.sel[lecture.type]);
+    const syl = sec ? syllabusURL(course, lecture, sec.group) : null;
+    const sessions = sessionsBy[code];
+    const comps = g.comps.map((c, ci) => {
+      const items = c.items && c.items.length ? c.items : [{ got: '', max: '100' }];
+      return `<div class="gr-comp" data-ci="${ci}">
+        <div class="gr-comp-head">
+          <input class="gr-in gr-name" data-f="name" value="${esc(c.name)}" aria-label="Component name">
+          <label class="gr-w"><input class="gr-in gr-num" data-f="weight" inputmode="decimal" value="${esc(c.weight)}" aria-label="Weight"> %</label>
+          <label class="gr-count">× <input class="gr-in gr-num small" data-f="count" type="number" min="1" max="30" value="${items.length}" aria-label="How many"></label>
+          <span class="gr-comp-score">${compScoreText(c)}</span>
+          <button type="button" class="icon-x" data-gr-del="${ci}" title="Remove ${esc(c.name)}" aria-label="Remove ${esc(c.name)}">✕</button>
+        </div>
+        <div class="gr-items">${items.map((it, ii) => `<div class="gr-item" data-ii="${ii}">
+          <span class="gr-item-label">${items.length > 1 ? `${esc(c.name)} ${ii + 1}` : esc(c.name)}</span>
+          <label>got <input class="gr-in gr-num" data-f="got" inputmode="decimal" value="${esc(it.got ?? '')}" placeholder="—"></label>
+          <label>out of <input class="gr-in gr-num" data-f="max" inputmode="decimal" value="${esc(it.max ?? '')}" placeholder="100"></label>
+        </div>`).join('')}</div>
+      </div>`;
+    }).join('');
+    const byDate = sessions ? sessions.slice().reverse() : [];
+    return `<article class="gr-card card c${e.color}" data-gr="${esc(code)}">
+      <header class="gr-head">
+        <div><b class="gr-code">${esc(code)}</b> <span class="gr-muted">${esc(course.title)}</span></div>
+        <div class="gr-links">${syl ? `<a class="btn quiet" href="${esc(syl)}" target="_blank" rel="noopener">Syllabus</a>` : ''}
+          <button type="button" class="btn quiet" data-gr-paste="${esc(code)}">Paste grading from syllabus</button></div>
+      </header>
+      <div class="gr-paste" hidden>
+        <textarea class="gr-paste-in" rows="5" placeholder="Copy the Assessment table from the syllabus and paste it here, e.g.&#10;Final  40%&#10;Midterm  30%  1&#10;Quiz  16%  2"></textarea>
+        <div class="gr-paste-btns"><button type="button" class="btn primary" data-gr-import="${esc(code)}">Use these components</button>
+          <span class="cat-sub">${g.comps.length ? 'Replaces the components below; marks for a component with the same name are kept.' : ''}</span></div>
+      </div>
+      <div class="gr-summary" data-gr-summary>${gradeSummaryHTML(code)}</div>
+      <div class="gr-comps">${comps || '<p class="cat-sub">Paste the grading table from the syllabus, or add the components one by one.</p>'}</div>
+      <div class="gr-foot">
+        <button type="button" class="btn" data-gr-add="${esc(code)}">+ Component</button>
+        <label class="gr-target">Target <input class="gr-in gr-num" data-f="target" inputmode="decimal" value="${esc(g.target ?? '')}" placeholder="e.g. 70"> / 100</label>
+      </div>
+      ${sessions ? `<details class="gr-att"${App.grOpen && App.grOpen.has(code) ? ' open' : ''}>
+        <summary><b>Attendance</b> <span data-att-summary>${attSummaryHTML(code, sessions)}</span></summary>
+        ${byDate.length ? `<div class="att-list">${byDate.map((x) => `<div class="att-row${g.att[x.key] === undefined ? ' open' : ''}">
+          <span class="att-date${x.date === today ? ' today' : ''}">${esc(dayLabel(x.date))}</span>
+          <span class="att-time">${esc(hhmm(x.start))}</span>
+          <span class="att-type" title="${x.type ? 'Recitation / lab' : 'Lecture'}">${esc(x.code)}</span>
+          ${markBtns(code, x.key, g.att[x.key])}
+        </div>`).join('')}</div>
+        <button type="button" class="btn quiet" data-att-all="${esc(code)}">Mark the unmarked ones as attended</button>` : ''}
+      </details>` : ''}
+    </article>`;
+  };
+  host.innerHTML = head + codes.map(card).join('');
+}
+
+/** Typing in a box updates the numbers in place, so the cursor stays where it is. */
+function onGradeInput(e) {
+  const input = e.target.closest('.gr-in');
+  const cardEl = e.target.closest('[data-gr]');
+  if (!input || !cardEl) return;
+  const code = cardEl.dataset.gr;
+  const g = gradeState(code);
+  const f = input.dataset.f;
+  if (f === 'target') g.target = input.value;
+  else {
+    const ci = Number(e.target.closest('[data-ci]').dataset.ci);
+    const c = g.comps[ci];
+    if (!c) return;
+    if (f === 'name') c.name = input.value;
+    else if (f === 'weight') c.weight = input.value;
+    else if (f === 'count') {
+      if (e.type !== 'change') return;
+      const n = Math.min(Math.max(Math.round(Number(input.value)) || 1, 1), 30);
+      c.items = c.items || [];
+      while (c.items.length < n) c.items.push({ got: '', max: c.items[0] ? c.items[0].max : '100' });
+      c.items.length = n;
+      save();
+      renderGrades();
+      return;
+    } else {
+      const ii = Number(e.target.closest('[data-ii]').dataset.ii);
+      c.items = c.items && c.items.length ? c.items : [{ got: '', max: '100' }];
+      c.items[ii][f] = input.value;
+    }
+  }
+  save();
+  $('[data-gr-summary]', cardEl).innerHTML = gradeSummaryHTML(code);
+  const compEl = e.target.closest('[data-ci]');
+  if (compEl) $('.gr-comp-score', compEl).textContent = compScoreText(g.comps[Number(compEl.dataset.ci)]);
+}
+
+function onGradeClick(e) {
+  const b = (sel) => e.target.closest(sel);
+  let el;
+  if ((el = b('[data-att]'))) {
+    const g = gradeState(el.dataset.att);
+    const v = Number(el.dataset.v);
+    if (g.att[el.dataset.key] === v) delete g.att[el.dataset.key]; else g.att[el.dataset.key] = v;
+    save(); renderGrades();
+  } else if ((el = b('[data-att-all]'))) {
+    const code = el.dataset.attAll;
+    const g = gradeState(code);
+    (classSessions(code) || []).forEach((s) => { if (g.att[s.key] === undefined) g.att[s.key] = 1; });
+    save(); renderGrades(); keepOpen(code);
+  } else if (b('[data-att-all-week]')) {
+    const from = addDaysISO(istanbulToday(), -6);
+    gradeCodes().forEach((code) => {
+      const g = gradeState(code);
+      (classSessions(code) || []).forEach((s) => { if (s.date >= from && g.att[s.key] === undefined) g.att[s.key] = 1; });
+    });
+    save(); renderGrades();
+  } else if ((el = b('[data-gr-add]'))) {
+    gradeState(el.dataset.grAdd).comps.push({ name: 'Component', weight: '', items: [{ got: '', max: '100' }] });
+    save(); renderGrades();
+    const inputs = $$(`[data-gr="${CSS.escape(el.dataset.grAdd)}"] .gr-name`);
+    if (inputs.length) { inputs[inputs.length - 1].focus(); inputs[inputs.length - 1].select(); }
+  } else if ((el = b('[data-gr-del]'))) {
+    const code = el.closest('[data-gr]').dataset.gr;
+    const g = gradeState(code);
+    const ci = Number(el.dataset.grDel);
+    const removed = g.comps[ci];
+    if (!removed) return;
+    g.comps.splice(ci, 1);
+    save(); renderGrades();
+    toast(`${removed.name} removed`, { action: 'Undo', onAction: () => { g.comps.splice(ci, 0, removed); save(); renderGrades(); } });
+  } else if ((el = b('[data-gr-paste]'))) {
+    const box = $('.gr-paste', el.closest('[data-gr]'));
+    box.hidden = !box.hidden;
+    if (!box.hidden) $('textarea', box).focus();
+  } else if ((el = b('[data-gr-import]'))) {
+    const code = el.dataset.grImport;
+    const text = $('.gr-paste-in', el.closest('[data-gr]')).value;
+    const comps = parseAssessment(text);
+    if (!comps.length) { toast('No components found — each line needs a name and a percentage, like "Midterm 30% 1"'); return; }
+    const g = gradeState(code);
+    const old = new Map(g.comps.map((c) => [fold(c.name), c]));
+    g.comps = comps.map((c) => {
+      const prev = old.get(fold(c.name));
+      if (!prev || !prev.items) return c;
+      return { ...c, items: c.items.map((it, i) => prev.items[i] || it) };
+    });
+    save(); renderGrades();
+    const total = comps.reduce((n, c) => n + c.weight, 0);
+    toast(`${comps.length} component${comps.length === 1 ? '' : 's'} added to ${code}${Math.abs(total - 100) > 0.01 ? ` — they add up to ${fmtPts(total)}%, check the list` : ''}`);
+  }
+}
+
+function keepOpen(code) {
+  (App.grOpen || (App.grOpen = new Set())).add(code);
+  const d = $(`[data-gr="${CSS.escape(code)}"] .gr-att`);
+  if (d) d.open = true;
+}
+
 /* ------------------------------------------------------------- course finder */
 
 /** Meetings that a new course must not overlap: your own events plus every visible course,
@@ -4312,6 +4657,8 @@ function render() {
   if (store.view === 'timetable') renderTimetable();
   if (store.view === 'courses') renderCatalog();
   if (store.view === 'rooms') renderRooms();
+  // a background data load mustn't wipe a box you're typing in
+  if (store.view === 'grades' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#grades-body .gr-in, #grades-body textarea'))) renderGrades();
   $$('.chip-btn[data-orientation]').forEach((b) =>
     b.setAttribute('aria-pressed', String(b.dataset.orientation === orientation())));
 }
@@ -4711,6 +5058,17 @@ function bindEvents() {
   });
 
   // planner
+  if ($('#grades-body')) {
+    $('#grades-body').addEventListener('click', onGradeClick);
+    $('#grades-body').addEventListener('input', onGradeInput);
+    $('#grades-body').addEventListener('change', onGradeInput);
+    $('#grades-body').addEventListener('toggle', (e) => {        // remember open attendance lists across re-draws
+      const card = e.target.closest && e.target.classList.contains('gr-att') && e.target.closest('[data-gr]');
+      if (!card) return;
+      const open = App.grOpen || (App.grOpen = new Set());
+      if (e.target.open) open.add(card.dataset.gr); else open.delete(card.dataset.gr);
+    }, true);
+  }
   $('#today-body').addEventListener('click', (e) => {
     if (e.target.id === 'today-more') { App.todayDays = (App.todayDays || 7) + 7; renderToday(); }
   });

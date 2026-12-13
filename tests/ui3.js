@@ -566,6 +566,39 @@ async function takenFinderTest() {
   return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
 }
 
+/* Grades tab: syllabus paste, the running grade, and attendance counted from the academic calendar */
+async function gradesTest() {
+  const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${x ? ' — ' + x : ''}`);
+  const b = await chromium.launch(launchOptions());
+  const p = await (await b.newContext({ viewport: { width: 1300, height: 950 } })).newPage();
+  await p.clock.setFixedTime(new Date('2026-12-13T15:00:00+03:00'));
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + path.resolve(root, 'dist/sumods.html')); await p.waitForSelector('#grid .tt');
+  const parsed = await p.evaluate(() => parseAssessment('Percentage (%)\tNumber of assessment methods\nFinal\t40%\t\nMidterm\t30%\t1\nQuiz\t16%\t2\nAttendance\t10%\nHomework\t4%\t4\nProje %20'));
+  check('the syllabus Assessment table is read, counts included', parsed.map((c) => `${c.name}:${c.weight}x${c.items.length}`).join(',') === 'Final:40x1,Midterm:30x1,Quiz:16x2,Attendance:10x1,Homework:4x4,Proje:20x1', parsed.map((c) => `${c.name}:${c.weight}x${c.items.length}`).join(','));
+  const t = await p.evaluate(() => gradeTotals({ target: '70', comps: [
+    { name: 'Final', weight: 40, items: [{ got: '', max: '100' }] },
+    { name: 'Midterm', weight: '30', items: [{ got: '72', max: '100' }] },
+    { name: 'Quiz', weight: 16, items: [{ got: '8', max: '10' }, { got: '', max: '10' }] },
+    { name: 'Attendance', weight: 10, items: [{ got: '95', max: '100' }] },
+    { name: 'Homework', weight: 4, items: [{}, {}, {}, {}] }] }));
+  check('grade so far: points earned of points graded', Math.abs(t.earned - 37.5) < 1e-9 && Math.abs(t.graded - 48) < 1e-9 && Math.abs(t.avg - 78.125) < 1e-9, JSON.stringify(t));
+  check('what the rest needs for the target', Math.abs(t.need - (32.5 / 52) * 100) < 1e-9 && Math.abs(t.maxPossible - 89.5) < 1e-9);
+  await p.evaluate(async () => { await setTerm('202601'); addCourse('CS 201'); setView('grades'); });
+  await p.waitForTimeout(500);
+  const n = await p.evaluate(() => {
+    const s = classSessions('CS 201', '2026-10-31');
+    return { n: s.length, holiday: s.some((x) => x.date === '2026-10-29'), first: s[0].date >= '2026-09-28' };
+  });
+  check('class sessions follow the calendar (no class on 29 Oct)', n.n > 10 && !n.holiday && n.first, JSON.stringify(n));
+  await p.click('.gr-recent .att-btn.yes >> nth=0'); await p.click('.gr-recent .att-btn.no >> nth=1');
+  const overall = (await p.textContent('.gr-overall')).replace(/\s+/g, ' ');
+  check('attendance: one attended, one missed is 50%', /50%/.test(overall) && /1 attended · 1 missed/.test(overall), overall);
+  console.log(log.join('\n')); console.log('errors:', errs.length ? errs : 'none');
+  await b.close();
+  return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
+}
+
 (async () => {
   const teardown = setup();
   let failed = 0;
@@ -579,6 +612,7 @@ async function takenFinderTest() {
     failed += await round27Test();
     failed += await finalsCardTest();
     failed += await takenFinderTest();
+    failed += await gradesTest();
   } finally {
     teardown();
   }
