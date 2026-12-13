@@ -49,12 +49,15 @@ COLUMNS = {
     "section": ("section", "sec", "grup", "şube", "sube", "section no"),
     "crn": ("crn", "crn no"),
     "date": ("date", "exam date", "tarih", "sınav tarihi", "sinav tarihi", "gün", "gun"),
-    "time": ("time", "exam time", "saat", "sınav saati", "sinav saati", "hour"),
-    "place": ("place", "room", "location", "where", "yer", "derslik", "salon", "building"),
-    "instructor": ("instructor", "öğretim üyesi", "ogretim uyesi", "hoca"),
+    "time": ("time", "exam time", "time interval", "saat", "sınav saati", "sinav saati", "hour"),
+    "place": ("place", "room", "room(s)", "rooms", "exam room", "exam room(s)", "classroom", "classroom(s)",
+              "location", "where", "yer", "derslik", "salon", "building"),
+    "instructor": ("instructor", "primary instructor", "öğretim üyesi", "ogretim uyesi", "hoca"),
 }
-CODE_RE = re.compile(r"^([A-Z]{2,6})\s?(\d{3}[A-Z]?)$")
-CODE_IN_TEXT_RE = re.compile(r"\b([A-Z]{2,6})\s?(\d{3}[A-Z]?)\b")
+# Course numbers are three digits, or five for special topics (EE 48009); the live page writes the
+# section after a dot: "ACC 201.A", "EE 48009.0".
+CODE_RE = re.compile(r"^([A-Z]{2,6})\s?(\d{3}(?:\d{2})?[A-Z]?)(?:\.([A-Z0-9]{1,4}))?$")
+CODE_IN_TEXT_RE = re.compile(r"\b([A-Z]{2,6})\s?(\d{3}(?:\d{2})?[A-Z]?)(?:\.([A-Z0-9]{1,4}))?\b")
 CRN_RE = re.compile(r"^\d{5}$")
 TIME_RE = re.compile(r"(\d{1,2})[:.](\d{2})")
 MONTHS_EN = {m: i for i, m in enumerate(
@@ -132,6 +135,7 @@ def row_by_shape(cells: list[str], year: int | None) -> dict | None:
             m = CODE_RE.match(text) or CODE_IN_TEXT_RE.search(text)
             if m:
                 code = f"{m.group(1)} {m.group(2)}"
+                section = m.group(3) or None
                 rest = text[m.end():].strip(" -–")
                 if rest and len(rest) <= 4 and not date:
                     section = rest
@@ -186,7 +190,7 @@ def parse_exams(html: str, year: int | None = None) -> list[dict]:
                 start, end = parse_times(cell("time"))
                 exams.append({
                     "code": f"{m.group(1)} {m.group(2)}",
-                    "section": clean(cell("section")),
+                    "section": clean(cell("section")) or (m.group(3) or ""),
                     "crn": clean(cell("crn")) or None,
                     "date": date, "start": start, "end": end,
                     "place": clean(cell("place")),
