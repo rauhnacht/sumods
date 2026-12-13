@@ -578,6 +578,11 @@ html, body { touch-action: pan-y pinch-zoom; width: 100%; }
 .final-code { font-weight: 700; font-stretch: 84%; background: var(--bg); color: var(--fg); border-radius: 5px; padding: 1px 6px; }
 .final-where { color: var(--ink-3); font-size: 12.5px; }
 .final-row.clash { color: var(--clash); }
+.finals-table tr.clash .day-badge { background: var(--clash-soft); color: var(--clash); }
+.finals-table tr.past td { opacity: .55; }
+.finals-table .final-room { font-weight: 600; }
+.final-tba { color: var(--ink-3); font-weight: 400; font-size: 12px; }
+.day-badge.final { background: var(--c4-bg, var(--bg-2)); color: var(--c4-ink, var(--ink)); }
 
 .reqs { margin-top: 14px; }
 .reqs h3 { font-size: 12px; font-weight: 700; color: var(--ink-3); margin: 12px 0 5px; font-stretch: 84%; text-transform: uppercase; letter-spacing: .04em; }

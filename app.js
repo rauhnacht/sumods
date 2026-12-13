@@ -1247,9 +1247,68 @@ function registrationDay(code) {
 const regDate = (day) => (App.calendar && App.calendar.registrationDays ? App.calendar.registrationDays[day - 1] : null);
 const shortDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
+/** Registration is over once add/drop (or, without one, the last registration day) has passed. From then
+ * on the registration-days table has nothing left to say for the rest of the term. Without a calendar, a
+ * published final exam list means the term is well past registration too. */
+function registrationOver() {
+  const cal = App.calendar;
+  const today = istanbulToday();
+  if (cal) {
+    const ends = [cal.addDropEnd, cal.addDropStart, ...(cal.registrationDays || [])].filter(Boolean).sort();
+    const end = ends.length ? ends[ends.length - 1] : cal.classesStart;
+    if (end) return today > end;
+  }
+  return !!(App.exams && App.exams.list.length);
+}
+
+/** Finals take the registration card's place once registration is over and the exam list is out. */
+const finalsInRegCard = () => registrationOver() && !!(App.exams && App.exams.list.length);
+
+/** The finals table that replaces the registration-days table: date, time and classroom per course,
+ * with courses that have no final listed kept at the bottom so nothing silently drops out. */
+function renderFinalsCard(host) {
+  const { rows, clashes } = examPlan();
+  const listed = new Set(rows.map((r) => r.sec.course.code));
+  const missing = tt().order.filter((c) => {
+    const e = tt().courses[c];
+    return e && !e.hidden && App.idx.byCode.has(c) && !listed.has(c);
+  });
+  if (!rows.length && !missing.length) { host.innerHTML = ''; return; }
+  const today = istanbulToday();
+  const time = (x) => (x.start !== null && x.start !== undefined
+    ? `${hhmm(x.start)}${x.end !== null && x.end !== undefined ? `–${hhmm(x.end)}` : ''}` : '');
+  host.innerHTML = `
+    <div class="reg-head"><h3 class="side-head">Finals</h3></div>
+    <table class="reg-table finals-table">
+      <tr><th>Date</th><th>Course</th><th>Time</th><th>Classroom</th></tr>
+      ${rows.map(({ exam, sec }, i) => `<tr class="${clashes.has(i) ? 'clash' : ''}${exam.date < today ? ' past' : ''}">
+        <td><span class="day-badge final${exam.date === today ? ' today' : ''}">${esc(shortDate(exam.date))}</span></td>
+        <td class="reg-code c${(entry(sec.course.code) || {}).color || 0}">${esc(sec.course.code)}</td>
+        <td>${esc(time(exam)) || '<span class="final-tba">TBA</span>'}</td>
+        <td class="final-room">${exam.place ? esc(exam.place) : '<span class="final-tba">TBA</span>'}</td>
+      </tr>`).join('')}
+      ${missing.map((code) => `<tr class="past-none">
+        <td><span class="day-badge none">not listed</span></td>
+        <td class="reg-code c${(entry(code) || {}).color || 0}">${esc(code)}</td>
+        <td></td><td></td>
+      </tr>`).join('')}
+    </table>
+    ${!clashes.size ? '' : [...clashes].some((i) => rows[i].exam.start === null || rows[i].exam.start === undefined)
+      ? '<p class="course-note clash">Two or more finals fall on the same day and their times aren\'t out yet — check again once they are.</p>'
+      : '<p class="course-note clash">Two finals overlap — talk to Student Resources.</p>'}
+    ${rows.some((r) => !r.exam.place) ? '<p class="cat-sub">Classrooms marked TBA aren\'t on the published schedule yet; they fill in here once the university adds them.</p>' : ''}
+    ${missing.length ? '<p class="cat-sub">“Not listed” courses have no central final on the schedule (a project, take-home or in-class exam instead) — check with the instructor.</p>' : ''}
+    ${App.exams.updated ? `<p class="cat-sub">Final exam schedule as of ${esc(shortDate(App.exams.updated.slice(0, 10)))}.</p>` : ''}`;
+}
+
 function renderRegDays() {
   const host = $('#regdays');
   if (!host) return;
+  if (registrationOver()) {
+    if (finalsInRegCard() && tt().order.length) renderFinalsCard(host);
+    else host.innerHTML = '';
+    return;
+  }
   if (!App.regdays) { host.innerHTML = ''; return; }
 
   const [first, second] = myProgramPair();
@@ -1315,7 +1374,8 @@ function renderRegDays() {
 function renderFinals() {
   const host = $('#finals');
   if (!host) return;
-  if (!App.exams || !tt().order.length) { host.innerHTML = ''; return; }
+  // once the registration card has become the finals table, the list here would only repeat it
+  if (!App.exams || !tt().order.length || finalsInRegCard()) { host.innerHTML = ''; return; }
   const { rows, clashes } = examPlan();
   if (!rows.length) {
     host.innerHTML = `<p class="empty-note">No finals listed yet for these courses.</p>`;
@@ -4141,7 +4201,9 @@ async function setTerm(code, { silent = false } = {}) {
     if (info || App.infoAll) render();
   });
   loadSide(code, 'calendar').then((cal) => {
-    if (store.term === code) App.calendar = cal;
+    if (store.term !== code) return;
+    App.calendar = cal;
+    if (cal) render();   // registration-over vs finals card depends on the calendar's dates
   });
   App.seats = null;
   App.liveSeats = {};

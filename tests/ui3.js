@@ -119,6 +119,8 @@ async function doubleMajorTest() {
   const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${x ? ' — ' + x : ''}`);
   const b = await chromium.launch(launchOptions());
   const p = await (await b.newContext({ viewport: { width: 1360, height: 950 } })).newPage();
+  // the registration panel only shows until add/drop ends, so run this before Fall 2026 registration
+  await p.clock.setFixedTime(new Date('2026-09-20T09:00:00+03:00'));
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('file://' + path.resolve(root, 'dist/sumods.html')); await p.waitForSelector('#grid .tt');
   await p.locator('.tabs [data-view="plan"]').click(); await p.waitForTimeout(400);
@@ -501,6 +503,38 @@ async function round27Test() {
   return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
 }
 
+/* the registration card goes away after add/drop and becomes the finals table once the exam list is out */
+async function finalsCardTest() {
+  const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${x ? ' — ' + x : ''}`);
+  const b = await chromium.launch(launchOptions());
+  const p = await (await b.newContext({ viewport: { width: 1360, height: 950 } })).newPage();
+  await p.clock.setFixedTime(new Date('2026-12-13T12:00:00+03:00'));
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + path.resolve(root, 'dist/sumods.html')); await p.waitForSelector('#grid .tt');
+  await p.evaluate(() => { setTerm('202601'); });
+  await p.waitForTimeout(800);
+  await p.evaluate(() => { for (const c of ['MATH 201', 'CS 201']) addCourse(c); });
+  await p.waitForTimeout(300);
+  const withExams = await p.evaluate(() => {
+    App.calendar = { ...(App.calendar || {}), registrationDays: ['2026-09-23'], addDropEnd: '2026-10-09' };
+    App.exams = indexExams({ updated: '2026-12-13T00:00:00Z', exams: [
+      { code: 'MATH 201', section: '', crn: null, date: '2027-01-04', start: 600, end: 720, place: 'FENS G077' }] });
+    render();
+    return { card: document.querySelector('#regdays').innerText, side: document.querySelector('#finals').innerText, picker: !!document.querySelector('#reg-program') };
+  });
+  check('after add/drop the registration card turns into Finals', /FINALS/i.test(withExams.card) && !withExams.picker, withExams.card.slice(0, 60));
+  check('the finals table lists the classroom and time', withExams.card.includes('FENS G077') && withExams.card.includes('10:00–12:00'));
+  check('a course with no final listed is still shown', /not listed[\s\S]*CS 201|CS 201[\s\S]*not listed/.test(withExams.card));
+  check('the side finals list is not repeated', withExams.side.trim() === '', withExams.side);
+  const noExams = await p.evaluate(() => { App.exams = null; render(); return document.querySelector('#regdays').innerHTML.trim(); });
+  check('after add/drop with no exam list the card is gone', noExams === '', noExams.slice(0, 60));
+  const during = await p.evaluate(() => { App.calendar = { ...App.calendar, addDropEnd: '2099-01-01' }; render(); return !!document.querySelector('#reg-program'); });
+  check('during registration the registration card is back', during);
+  console.log(log.join('\n')); console.log('errors:', errs.length ? errs : 'none');
+  await b.close();
+  return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
+}
+
 (async () => {
   const teardown = setup();
   let failed = 0;
@@ -512,6 +546,7 @@ async function round27Test() {
     failed += await deptRulesTest();
     failed += await todayTest();
     failed += await round27Test();
+    failed += await finalsCardTest();
   } finally {
     teardown();
   }
