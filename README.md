@@ -95,6 +95,15 @@ scraper/seats.py     seat availability per CRN
   academic calendar: holidays skipped, make-up days added) can be marked attended or missed, with
   the attendance rate per course and overall; this week's classes sit at the top for quick ticks.
   Kept in the browser, in `store.grades`, and in backups.
+- **Syllabus upload** — on a Grades card, open the syllabus (PDF, the page saved as HTML, or text);
+  it is read in the browser, never uploaded. Out of it come the grading table (one or two components
+  to a line, or bullets, with counts), "the lowest quiz is dropped" (only the best N count), and the
+  rules SUMods can check as you go: a minimum attendance rate (with letter-step penalty bands, and
+  whether it counts only after add/drop), a component you must average above or get F/NA (take-home
+  exams with no weight get a 0% component so their marks can be entered), and "at least N of the labs".
+  Each rule shows where you stand (absences left, the average so far) and can be edited, removed or
+  added by hand. Other sentences worth knowing (no make-ups, missing an exam means F…) are listed as
+  notes. Syllabi are written freely, so the card asks you to check what was read against the file.
 - **Finals** — exam dates sit next to the timetable in date order, overlapping finals are
   flagged, and each course panel shows its own exam.
 - **Add to calendar** — exports an .ics with one repeating event per class in Europe/Istanbul

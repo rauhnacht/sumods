@@ -599,6 +599,41 @@ async function gradesTest() {
   return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
 }
 
+/* syllabus reader: grading tables in the shapes syllabi use, and the rules that can be checked */
+async function syllabusTest() {
+  const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${x ? ' — ' + x : ''}`);
+  const b = await chromium.launch(launchOptions());
+  const p = await (await b.newContext({ viewport: { width: 1300, height: 950 } })).newPage();
+  await p.clock.setFixedTime(new Date('2026-12-13T15:00:00+03:00'));
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + path.resolve(root, 'dist/sumods.html')); await p.waitForSelector('#grid .tt');
+  const twoCol = ['Course Policies', 'Make-up assessment of major exams will only be given in case of documented health problems.',
+    'Grading Scheme', 'Final 40 % 1 Quiz 1 8 % 1', 'Midterm 30 % 1 Quiz 2 8 % 1', 'Attendance 10 % 10 Homework 4 % 4', 'Copyright notice'].join('\n');
+  const bullets = ['Grading', '● Quizzes 15%', '● Midterm Exam 40%', '● Final Exam 45%',
+    '➢ There will be a total of (k) quizzes. Only the best (k-1) quiz scores will be included; the lowest quiz score will be dropped.',
+    '➢ There will be around 3-4 take-home exams (THEs). Students whose Take-Home Exam average is below 40 out of 100 will automatically receive an F in the course.',
+    '➢ Attendance will be taken starting after the end of the add/drop period.',
+    '➢ Students may miss up to 30% of the total number of lectures and recitations without any grade penalty.',
+    '[70%–100%] No penalty', '[60%–70%) 1 letter-grade step reduction', '[50%–60%) 2 letter-grade step reduction',
+    '➢ Students must submit at least 8 of the 10 lab reports, otherwise they get NA.'].join('\n');
+  const r = await p.evaluate(([a, c]) => [parseSyllabus(a), parseSyllabus(c)], [twoCol, bullets]);
+  const names = (x) => x.comps.map((c) => `${c.name}:${c.weight}x${c.items.length}${c.drop ? `-${c.drop}` : ''}`).join(',');
+  check('two components to a line, with counts', names(r[0]) === 'Final:40x1,Quiz 1:8x1,Midterm:30x1,Quiz 2:8x1,Attendance:10x10,Homework:4x4', names(r[0]));
+  check('a make-up sentence becomes a note', r[0].notes.some((n) => /make-up/i.test(n)), JSON.stringify(r[0].notes));
+  check('bullets, "lowest dropped", and a 0% take-home component', names(r[1]) === 'Quizzes:15x1-1,Midterm Exam:40x1,Final Exam:45x1,Take-Home Exams:0x4,Lab reports:0x10', names(r[1]));
+  const att = r[1].rules.find((x) => x.type === 'attendance');
+  check('attendance: miss up to 30% → at least 70%, counted after add/drop, penalty bands', att && att.min === 70 && att.afterAddDrop && att.bands.length === 2 && att.bands[0].steps === 1, JSON.stringify(att));
+  const avg = r[1].rules.find((x) => x.type === 'minAvg');
+  check('take-home average below 40 → F', avg && avg.comp === 'Take-Home Exams' && avg.min === 40 && avg.cons === 'F', JSON.stringify(avg));
+  const cnt = r[1].rules.find((x) => x.type === 'minCount');
+  check('at least 8 lab reports → NA, tracked on a 0% "Lab reports" component of 10', cnt && cnt.n === 8 && cnt.cons === 'NA' && r[1].comps.some((c) => c.name === cnt.comp && c.weight === 0 && c.items.length === 10), JSON.stringify(cnt));
+  const pts = await p.evaluate(() => compPoints({ weight: 15, drop: 1, items: [{ got: 90, max: 100 }, { got: 40, max: 100 }, { got: 80, max: 100 }, { got: 100, max: 100 }, { got: 70, max: 100 }] }));
+  check('drop lowest: the best 4 of 5 quizzes count', Math.abs(pts.earned - 15 * (0.9 + 0.8 + 1 + 0.7) / 4) < 1e-9 && Math.abs(pts.graded - 15) < 1e-9, JSON.stringify(pts));
+  console.log(log.join('\n')); console.log('errors:', errs.length ? errs : 'none');
+  await b.close();
+  return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
+}
+
 (async () => {
   const teardown = setup();
   let failed = 0;
@@ -613,6 +648,7 @@ async function gradesTest() {
     failed += await finalsCardTest();
     failed += await takenFinderTest();
     failed += await gradesTest();
+    failed += await syllabusTest();
   } finally {
     teardown();
   }

@@ -3849,16 +3849,10 @@ const numOrNull = (v) => {
 function gradeTotals(g) {
   let weightSum = 0, graded = 0, earned = 0;
   for (const c of g.comps) {
-    const w = numOrNull(c.weight) || 0;
-    weightSum += w;
-    const items = c.items && c.items.length ? c.items : [{}];
-    const each = w / items.length;
-    items.forEach((it) => {
-      const got = numOrNull(it.got), max = numOrNull(it.max);
-      if (got === null || !max || max <= 0) return;
-      graded += each;
-      earned += each * Math.min(got / max, 1.5);    // allow bonus marks, but not a typo that runs away
-    });
+    weightSum += numOrNull(c.weight) || 0;
+    const p = compPoints(c);           // bonus marks allowed up to 150%, so a typo can't run away; lowest dropped if the syllabus says so
+    graded += p.graded;
+    earned += p.earned;
   }
   const avg = graded > 0 ? (earned / graded) * 100 : null;
   const target = numOrNull(g.target);
@@ -3917,11 +3911,10 @@ const fmtPts = (n) => (Math.round(n * 100) / 100).toString();
 
 /** "82.5% (1/2)": the average mark of a component's assessments graded so far. */
 function compScoreText(c) {
-  const items = c.items && c.items.length ? c.items : [{}];
-  const done = items.filter((it) => numOrNull(it.got) !== null && numOrNull(it.max) > 0);
-  if (!done.length) return '';
-  const r = done.reduce((n, it) => n + numOrNull(it.got) / numOrNull(it.max), 0) / done.length;
-  return `${fmtPct(r * 100)}${done.length < items.length ? ` (${done.length}/${items.length})` : ''}`;
+  const p = compPoints(c);
+  if (p.avg === null) return '';
+  const graded = (c.items || []).filter((it) => numOrNull(it.got) !== null && numOrNull(it.max) > 0).length;
+  return `${fmtPct(p.avg)}${graded < p.total ? ` (${graded}/${p.total})` : ''}${c.drop && p.total > 1 ? ` · best ${p.keep}` : ''}`;
 }
 
 function gradeSummaryHTML(code) {
@@ -3949,7 +3942,9 @@ function attSummaryHTML(code, sessions) {
   if (!sessions) return '';
   const s = attendanceStats(sessions, gradeState(code).att);
   if (!s.held) return '<span class="gr-muted">No classes held yet.</span>';
-  return `<span class="gr-att-pct ${s.pct !== null && s.pct < 70 ? 'low' : ''}">${fmtPct(s.pct, 0)}</span>
+  const rule = (gradeState(code).rules || []).find((r) => r.type === 'attendance');
+  const floor = rule && numOrNull(rule.min) !== null ? numOrNull(rule.min) : 70;
+  return `<span class="gr-att-pct ${s.pct !== null && s.pct < floor ? 'low' : ''}">${fmtPct(s.pct, 0)}</span>
     <span class="gr-muted">attended ${s.yes} of ${s.yes + s.no} marked${s.unmarked ? ` · ${s.unmarked} not marked` : ''} · ${s.held} held so far</span>`;
 }
 
@@ -4020,6 +4015,7 @@ function renderGrades() {
           <input class="gr-in gr-name" data-f="name" value="${esc(c.name)}" aria-label="Component name">
           <label class="gr-w"><input class="gr-in gr-num" data-f="weight" inputmode="decimal" value="${esc(c.weight)}" aria-label="Weight"> %</label>
           <label class="gr-count">× <input class="gr-in gr-num small" data-f="count" type="number" min="1" max="30" value="${items.length}" aria-label="How many"></label>
+          ${items.length > 1 ? `<label class="gr-count" title="Drop the lowest marks — the syllabus says only the best ones count">drop lowest <input class="gr-in gr-num small" data-f="drop" type="number" min="0" max="${items.length - 1}" value="${esc(c.drop || 0)}"></label>` : ''}
           <span class="gr-comp-score">${compScoreText(c)}</span>
           <button type="button" class="icon-x" data-gr-del="${ci}" title="Remove ${esc(c.name)}" aria-label="Remove ${esc(c.name)}">✕</button>
         </div>
@@ -4035,7 +4031,8 @@ function renderGrades() {
       <header class="gr-head">
         <div><b class="gr-code">${esc(code)}</b> <span class="gr-muted">${esc(course.title)}</span></div>
         <div class="gr-links">${syl ? `<a class="btn quiet" href="${esc(syl)}" target="_blank" rel="noopener">Syllabus</a>` : ''}
-          <button type="button" class="btn quiet" data-gr-paste="${esc(code)}">Paste grading from syllabus</button></div>
+          <label class="btn quiet" title="PDF, or the syllabus page saved as HTML — read in this browser, never uploaded">Upload syllabus<input type="file" data-gr-file="${esc(code)}" accept=".pdf,.html,.htm,.txt,application/pdf,text/html,text/plain" hidden></label>
+          <button type="button" class="btn quiet" data-gr-paste="${esc(code)}">Paste grading table</button></div>
       </header>
       <div class="gr-paste" hidden>
         <textarea class="gr-paste-in" rows="5" placeholder="Copy the Assessment table from the syllabus and paste it here, e.g.&#10;Final  40%&#10;Midterm  30%  1&#10;Quiz  16%  2"></textarea>
@@ -4048,6 +4045,8 @@ function renderGrades() {
         <button type="button" class="btn" data-gr-add="${esc(code)}">+ Component</button>
         <label class="gr-target">Target <input class="gr-in gr-num" data-f="target" inputmode="decimal" value="${esc(g.target ?? '')}" placeholder="e.g. 70"> / 100</label>
       </div>
+      ${g.syllabus ? `<p class="cat-sub">Read from <b>${esc(g.syllabus.name)}</b> on ${esc(dayLabel(g.syllabus.at))} — check the components and rules against it; syllabi are written freely.</p>` : ''}
+      ${rulesHTML(code)}
       ${sessions ? `<details class="gr-att"${App.grOpen && App.grOpen.has(code) ? ' open' : ''}>
         <summary><b>Attendance</b> <span data-att-summary>${attSummaryHTML(code, sessions)}</span></summary>
         ${byDate.length ? `<div class="att-list">${byDate.map((x) => `<div class="att-row${g.att[x.key] === undefined ? ' open' : ''}">
@@ -4064,20 +4063,84 @@ function renderGrades() {
 }
 
 /** Typing in a box updates the numbers in place, so the cursor stays where it is. */
+async function onSyllabusFile(input) {
+  const file = input.files && input.files[0];
+  const code = input.dataset.grFile;
+  if (!file) return;
+  toast(`Reading ${file.name}…`);
+  try {
+    const parsed = parseSyllabus(await syllabusFileText(file));
+    input.value = '';
+    if (!parsed.comps.length && !parsed.rules.length && !parsed.notes.length) {
+      toast('Nothing recognised in that file — paste the grading table instead, or add the components by hand');
+      return;
+    }
+    const g = gradeState(code);
+    if (parsed.comps.length) {
+      const old = new Map(g.comps.map((c) => [fold(c.name), c]));
+      g.comps = parsed.comps.map((c) => {
+        const prev = old.get(fold(c.name));
+        return prev && prev.items ? { ...c, items: c.items.map((it, i) => prev.items[i] || it) } : c;
+      });
+    }
+    g.rules = parsed.rules;
+    g.notes = parsed.notes;
+    g.syllabus = { name: file.name, at: istanbulToday() };
+    save();
+    renderGrades();
+    const total = parsed.comps.reduce((n, c) => n + c.weight, 0);
+    toast(`${code}: ${parsed.comps.length} grading component${parsed.comps.length === 1 ? '' : 's'}${parsed.comps.length && Math.abs(total - 100) > 0.01 ? ` (adding up to ${fmtPts(total)}%)` : ''}, ${parsed.rules.length} rule${parsed.rules.length === 1 ? '' : 's'}, ${parsed.notes.length} note${parsed.notes.length === 1 ? '' : 's'} — check them against the syllabus`);
+  } catch (err) {
+    toast(`Couldn't read that file — ${err.message || 'unreadable'}`);
+  }
+}
+
 function onGradeInput(e) {
+  const ds = e.target.dataset || {};
+  if ((ds.grFile || ds.ruleAdd !== undefined) && e.type !== 'change') return;
+  if (e.type === 'change' && ds.grFile) { onSyllabusFile(e.target); return; }
+  if (e.type === 'change' && e.target.dataset && e.target.dataset.ruleAdd !== undefined) {
+    const type = e.target.value;
+    if (!type) return;
+    const g = gradeState(e.target.dataset.ruleAdd);
+    const first = (g.comps[0] || {}).name || '';
+    g.rules = g.rules || [];
+    g.rules.push(type === 'attendance' ? { type, min: 70, cons: '', afterAddDrop: false, bands: [] }
+      : type === 'minAvg' ? { type, comp: first, min: 40, cons: 'F' } : { type, comp: first, n: 1, cons: '' });
+    save(); renderGrades();
+    return;
+  }
   const input = e.target.closest('.gr-in');
   const cardEl = e.target.closest('[data-gr]');
   if (!input || !cardEl) return;
   const code = cardEl.dataset.gr;
   const g = gradeState(code);
+  if (input.dataset.rf) {
+    const rule = (g.rules || [])[Number(input.dataset.ri)];
+    if (!rule) return;
+    const rf = input.dataset.rf;
+    rule[rf] = rf === 'afterAddDrop' ? input.checked : rf === 'min' || rf === 'n' ? numOrNull(input.value) ?? '' : input.value;
+    save();
+    if (e.type === 'change') renderGrades();
+    return;
+  }
   const f = input.dataset.f;
   if (f === 'target') g.target = input.value;
   else {
-    const ci = Number(e.target.closest('[data-ci]').dataset.ci);
+    const compEl0 = e.target.closest('[data-ci]');
+    if (!compEl0) return;
+    const ci = Number(compEl0.dataset.ci);
     const c = g.comps[ci];
     if (!c) return;
     if (f === 'name') c.name = input.value;
     else if (f === 'weight') c.weight = input.value;
+    else if (f === 'drop') {
+      if (e.type !== 'change') return;
+      c.drop = Math.min(Math.max(Math.round(Number(input.value)) || 0, 0), Math.max((c.items || []).length - 1, 0));
+      save();
+      renderGrades();
+      return;
+    }
     else if (f === 'count') {
       if (e.type !== 'change') return;
       const n = Math.min(Math.max(Math.round(Number(input.value)) || 1, 1), 30);
@@ -4133,6 +4196,17 @@ function onGradeClick(e) {
     g.comps.splice(ci, 1);
     save(); renderGrades();
     toast(`${removed.name} removed`, { action: 'Undo', onAction: () => { g.comps.splice(ci, 0, removed); save(); renderGrades(); } });
+  } else if ((el = b('[data-rule-del]'))) {
+    const g = gradeState(el.closest('[data-gr]').dataset.gr);
+    (g.rules || []).splice(Number(el.dataset.ruleDel), 1);
+    save(); renderGrades();
+  } else if ((el = b('[data-note-del]'))) {
+    const code = el.closest('[data-gr]').dataset.gr;
+    const g = gradeState(code);
+    (g.notes || []).splice(Number(el.dataset.noteDel), 1);
+    save(); renderGrades();
+    const d = $(`[data-gr="${CSS.escape(code)}"] .gr-notes`);
+    if (d) d.open = true;
   } else if ((el = b('[data-gr-paste]'))) {
     const box = $('.gr-paste', el.closest('[data-gr]'));
     box.hidden = !box.hidden;
@@ -4140,7 +4214,9 @@ function onGradeClick(e) {
   } else if ((el = b('[data-gr-import]'))) {
     const code = el.dataset.grImport;
     const text = $('.gr-paste-in', el.closest('[data-gr]')).value;
-    const comps = parseAssessment(text);
+    const fromTable = compsFromLines(String(text).split(/\r?\n/));
+    const comps = fromTable.length ? fromTable.map((c) => ({ name: c.name, weight: c.weight, items: Array.from({ length: c.count }, () => ({ got: '', max: '100' })) }))
+      : parseAssessment(text);
     if (!comps.length) { toast('No components found — each line needs a name and a percentage, like "Midterm 30% 1"'); return; }
     const g = gradeState(code);
     const old = new Map(g.comps.map((c) => [fold(c.name), c]));
@@ -4159,6 +4235,287 @@ function keepOpen(code) {
   (App.grOpen || (App.grOpen = new Set())).add(code);
   const d = $(`[data-gr="${CSS.escape(code)}"] .gr-att`);
   if (d) d.open = true;
+}
+
+/* ------------------------------------------------------------- syllabus reader (Grades tab) */
+/*
+ * A syllabus is uploaded (PDF, saved HTML page, or text) and read inside the browser. Out of it come:
+ *   comps  — the grading table (Final 40% 1, Quiz 1 8% 1 …), two to a line or one per bullet
+ *   rules  — the requirements SUMods can check against your marks and attendance:
+ *              attendance  minimum rate (with the letter-step penalty bands, if listed)
+ *              minAvg      a component's average must stay above X, or F / NA
+ *              minCount    at least N of a component submitted / attended
+ *            plus "drop the lowest" written onto the component itself
+ *   notes  — other sentences worth knowing (no make-ups, missing an exam means F …)
+ * Syllabi are written freely, so every rule stays editable and removable on the card.
+ */
+
+/** PDF text a line at a time: pieces on one baseline make a line, and pieces that touch are joined
+ * without a space (pdf.js splits words at ligatures, "fi nal"). */
+async function pdfToLines(file) {
+  const lib = await loadPdfJs();
+  const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const out = [];
+  for (let i = 1; i <= pdf.numPages; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const content = await (await pdf.getPage(i)).getTextContent();
+    const rows = [];
+    content.items.forEach((it) => {
+      if (!it.str || !it.str.trim()) return;
+      const y = it.transform[5];
+      let row = rows.find((r) => Math.abs(r.y - y) < 2.5);
+      if (!row) rows.push(row = { y, items: [] });
+      row.items.push({ x: it.transform[4], w: it.width || 0, s: it.str });
+    });
+    rows.sort((a, b) => b.y - a.y).forEach((r) => {
+      let line = '', end = null;
+      r.items.sort((a, b) => a.x - b.x).forEach((t) => {
+        line += end !== null && t.x - end > 1 ? ` ${t.s}` : t.s;
+        end = t.x + t.w;
+      });
+      out.push(line.replace(/\s+/g, ' ').trim());
+    });
+  }
+  return out.join('\n');
+}
+
+/** A saved syllabus page: block elements become line breaks. */
+function htmlToLines(html) {
+  const marked = String(html).replace(/<(br|\/p|\/tr|\/li|\/div|\/h\d|\/table|\/section)\b[^>]*>/gi, '\n$&')
+    .replace(/<\/(td|th)>/gi, ' $&');
+  const doc = new DOMParser().parseFromString(marked, 'text/html');
+  doc.querySelectorAll('script,style,noscript').forEach((n) => n.remove());
+  return (doc.body ? doc.body.textContent : '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+}
+
+async function syllabusFileText(file) {
+  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') return pdfToLines(file);
+  const text = await file.text();
+  return /\.html?$/i.test(file.name) || /^\s*</.test(text) ? htmlToLines(text) : text;
+}
+
+const COMP_RE = /([A-Za-zÇĞİÖŞÜçğıöşü][A-Za-zÇĞİÖŞÜçğıöşü0-9 .&/()'-]{0,40}?)\s*[:–—-]?\s*(?:%\s*(\d{1,3}(?:[.,]\d+)?)|(\d{1,3}(?:[.,]\d+)?)\s*%)(?:\s+(\d{1,2})(?![\d%.,]))?/g;
+const COMP_STOP = /\b(least|up to|rate|than|below|above|penalt|reduction|miss|exceed|of the|total|absence|maximum|minimum|percent|weight|grade is|will be|average)\b/i;
+const GRADING_HEAD = /^\W*(grading|assessment|evaluation|grade (?:breakdown|distribution)|course grade|değerlendirme|notlandırma)\b.{0,40}$/i;
+
+function compsFromLines(lines) {
+  const grab = (line) => {
+    const found = [];
+    for (const m of line.matchAll(COMP_RE)) {
+      const name = m[1].replace(/^[\s\d.)(-]+/, '').replace(/[\s:–—-]+$/, '').trim();
+      const weight = Number((m[2] || m[3]).replace(',', '.'));
+      if (!name || name.length < 2 || COMP_STOP.test(name) || !(weight >= 0) || weight > 100) continue;
+      found.push({ name, weight, count: Math.min(Math.max(Number(m[4]) || 1, 1), 30) });
+    }
+    return found;
+  };
+  const windowFrom = (start, maxLines) => {
+    const comps = [];
+    let sum = 0;
+    for (let i = start; i < Math.min(lines.length, start + maxLines); i += 1) {
+      for (const c of grab(lines[i])) {
+        comps.push(c);
+        sum += c.weight;
+      }
+      if (Math.abs(sum - 100) < 0.51 && comps.length > 1) return comps;
+      if (sum > 100.5) return null;
+    }
+    return null;
+  };
+  for (let i = 0; i < lines.length; i += 1) {           // under a "Grading" heading first
+    if (!GRADING_HEAD.test(lines[i])) continue;
+    const hit = windowFrom(i + 1, 25);
+    if (hit) return hit;
+  }
+  for (let i = 0; i < lines.length; i += 1) {           // otherwise any run of lines adding up to 100%
+    if (!grab(lines[i]).length) continue;
+    const hit = windowFrom(i, 12);
+    if (hit) return hit;
+  }
+  return [];
+}
+
+const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+const SYL_BOILERPLATE = /required reading|textbook|copyright|intellectual|academic integrity|plagiar|generative ai|chatgpt|honor code|we,? as sabanc|stakeholders/i;
+const SYL_NOTE = /\b(?:F|NA)\b(?: grade)?|\bfail|automatic|mandatory|required(?! reading)|penalt|make\s*-?\s*up|dropped|at least|minimum|not (?:be )?(?:permitted|allowed|accepted)|late submission|oral (?:interview|exam)|zero/i;
+
+/** Sentences, with bullets as boundaries too. */
+function sylSentences(text) {
+  // a short line with no closing punctuation is a heading (or a page header): it ends what came before
+  const marked = String(text).split('\n').map((l) => (l.length < 48 && !/[.,;:]$/.test(l) ? `§${l}§` : l)).join('\n');
+  return marked.replace(/\n(?=[●•➢○▪■◦\-–]\s)/g, '\n§').replace(/\n/g, ' ')
+    .split(/§|(?<=[.!?])\s+(?=[A-Z(“"])|\s[●•➢○▪■◦]\s/)
+    .map((s) => s.replace(/^[\s●•➢○▪■◦–-]+/, '').replace(/\s+/g, ' ').trim())
+    .filter((s) => s.length > 12);
+}
+
+/** Which component a phrase like "take-home exam", "THE", "quiz", "lab" means. */
+function compFor(comps, word) {
+  const w = fold(word).replace(/s$/, '');
+  const alias = /^the$/.test(w) || /take.?home/.test(w) ? /take.?home|^the/ : new RegExp(`^${w.replace(/[^a-z]/g, '').slice(0, 4)}`);
+  return comps.find((c) => alias.test(fold(c.name)));
+}
+
+const consequenceIn = (s) => (/\bNA\b/.test(s) ? 'NA' : /\bF\b|\bfail/i.test(s) ? 'F' : /letter[- ]?grade|step/i.test(s) ? 'penalty' : '');
+
+function parseSyllabus(text) {
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const comps = compsFromLines(lines).map((c) => ({ name: c.name, weight: c.weight, items: Array.from({ length: c.count }, () => ({ got: '', max: '100' })) }));
+  const sentences = sylSentences(lines.join('\n'));
+  const flat = sentences.join(' ');
+  const rules = [];
+
+  // attendance: a minimum rate, written either way round, and the penalty bands if there are any
+  let min = null, attSentence = '';
+  for (const s of sentences) {
+    if (!/attend|absen|lectures|classes/i.test(s)) continue;
+    let m = /miss up to (\d{1,3})\s*%/i.exec(s) || /absence rate (?:exceeds|above|over) (\d{1,3})\s*%/i.exec(s);
+    if (m) { min = 100 - Number(m[1]); attSentence = s; break; }
+    m = /(?:at least|minimum(?: of)?|≥|>=|no less than)\s*%?\s*(\d{1,3})\s*%?\s*(?:of (?:the )?(?:lectures|classes|sessions|recitations)|attendance)/i.exec(s)
+      || /attendance(?: rate)?[^.]{0,80}?(?:at least|minimum(?: of)?|≥|>=|no less than)\s*%?\s*(\d{1,3})\s*%?/i.exec(s);
+    if (m) { min = Number(m[1]); attSentence = s; break; }
+  }
+  const bands = [...flat.matchAll(/\[\s*(\d{1,3})\s*%\s*[–-]\s*(\d{1,3})\s*%\s*[)\]]\s*(\d+)\s*letter[- ]?grade/gi)]
+    .map((m) => ({ from: Number(m[1]), to: Number(m[2]), steps: Number(m[3]) }));
+  if (min !== null && min > 0 && min <= 100) {
+    rules.push({ type: 'attendance', min, cons: bands.length ? 'penalty' : consequenceIn(attSentence) || (/\bNA\b/.test(flat) && /attend/i.test(flat) ? '' : ''),
+      afterAddDrop: /attendance[^.]{0,160}after (?:the end of )?(?:the )?add[\s/-]*drop/i.test(flat), bands, text: attSentence });
+  }
+
+  // drop the lowest
+  const drop = /lowest (?:(one|two|three|\d+) )?(quiz|quizzes|homework|assignment|lab|recitation)\w*[^.]{0,30}?(?:will be |is |are )?dropped/i.exec(flat)
+    || /(?:only )?the best \(?\s*k\s*-\s*(\d)\s*\)?\s*(quiz)/i.exec(flat);
+  if (drop) {
+    const comp = compFor(comps, drop[2]);
+    if (comp) comp.drop = WORD_NUM[String(drop[1] || '').toLowerCase()] || Number(drop[1]) || 1;
+  }
+
+  // a component's average below X means F / NA — the component may carry no weight at all (take-home exams)
+  for (const s of sentences) {
+    const m = /(take[- ]home exams?|THEs?|homeworks?|assignments?|labs?|lab reports?|projects?|quizz?(?:es)?|recitations?)[^.]{0,40}?(?:average|grade|score|mark)s?\s*(?:is |are )?(?:below|less than|under|lower than)\s*(\d{1,3})(?:\s*(?:out of|\/)\s*100|\s*%)?/i.exec(s);
+    if (!m) continue;
+    const cons = consequenceIn(s);
+    if (!cons) continue;
+    let comp = compFor(comps, m[1]);
+    if (!comp) {
+      const name = /take[- ]home|^THE/i.test(m[1]) ? 'Take-Home Exams' : m[1].replace(/^\w/, (c) => c.toUpperCase());
+      const n = /(\d+)\s*(?:[-–]|to|or)\s*(\d+)\s*(?:take[- ]home|THE|homework|assignment|lab|project)/i.exec(flat)
+        || /(\d+)\s*(?:take[- ]home|THE|homework|assignment|lab|project)/i.exec(flat);
+      comp = { name, weight: 0, items: Array.from({ length: Math.min(Number(n && (n[2] || n[1])) || 1, 30) }, () => ({ got: '', max: '100' })) };
+      comps.push(comp);
+    }
+    rules.push({ type: 'minAvg', comp: comp.name, min: Number(m[2]), cons, text: s });
+  }
+
+  // at least N of a component
+  for (const s of sentences) {
+    const m = /(?:at least|minimum of|must (?:submit|complete|attend))\s+(\d+|one|two|three|four|five|six)\s+(?:of (?:the )?)?(?:(\d+)\s+)?(lab reports?|lab sessions?|homeworks?|assignments?|labs?|recitations?|quizz?(?:es)?|projects?)/i.exec(s);
+    if (!m) continue;
+    const n = WORD_NUM[m[1].toLowerCase()] || Number(m[1]);
+    let comp = compFor(comps, m[3]);
+    if (!comp) {                      // a requirement on something the grading table doesn't weigh: track it at 0%
+      const name = m[3].replace(/^\w/, (c) => c.toUpperCase()).replace(/(?<!s)$/, 's');
+      comp = { name, weight: 0, items: Array.from({ length: Math.min(Math.max(Number(m[2]) || n, n), 30) }, () => ({ got: '', max: '100' })) };
+      comps.push(comp);
+    }
+    rules.push({ type: 'minCount', comp: comp.name, n, cons: consequenceIn(s), text: s });
+  }
+
+  const ruled = new Set(rules.map((r) => r.text));
+  const notes = [];
+  for (const s of sentences) {
+    if (notes.length >= 12 || ruled.has(s) || SYL_BOILERPLATE.test(s) || !SYL_NOTE.test(s)) continue;
+    const short = s.length > 300 ? `${s.slice(0, 297)}…` : s;
+    if (!notes.includes(short)) notes.push(short);
+  }
+  return { comps, rules, notes };
+}
+
+/** Weighted points per component, honouring "drop the lowest N": the best (count − drop) marks count. */
+function compPoints(c) {
+  const w = numOrNull(c.weight) || 0;
+  const items = c.items && c.items.length ? c.items : [{}];
+  const keep = Math.max(1, items.length - (Number(c.drop) || 0));
+  const done = items.map((it) => ({ got: numOrNull(it.got), max: numOrNull(it.max) }))
+    .filter((it) => it.got !== null && it.max > 0).map((it) => Math.min(it.got / it.max, 1.5))
+    .sort((a, b) => b - a).slice(0, keep);
+  const each = w / keep;
+  return { graded: each * done.length, earned: done.reduce((n, r) => n + each * r, 0),
+    avg: done.length ? (done.reduce((n, r) => n + r, 0) / done.length) * 100 : null, done: done.length, keep, total: items.length,
+    submitted: items.filter((it) => numOrNull(it.got) !== null).length };
+}
+
+/** Where a rule stands now: { state: 'ok' | 'bad' | 'warn' | 'pending', text }. */
+function ruleStatus(code, rule) {
+  const g = gradeState(code);
+  if (rule.type === 'attendance') {
+    const cal = App.calendar;
+    let sessions = classSessions(code);
+    if (!sessions) return { state: 'pending', text: 'needs the academic calendar' };
+    const after = rule.afterAddDrop && cal && cal.addDropEnd ? cal.addDropEnd : null;
+    if (after) sessions = sessions.filter((s) => s.date > after);
+    const s = attendanceStats(sessions, g.att);
+    const all = (classSessions(code, cal.classesEnd) || []).filter((x) => !after || x.date > after).length;
+    const mayMiss = Math.floor(all * (1 - rule.min / 100) + 1e-9) - s.no;
+    if (s.pct === null) return { state: 'pending', text: `mark your classes below · you may miss ${Math.max(0, mayMiss)} of ${all}` };
+    // the syllabus counts against classes held, so unmarked ones are left out of the rate
+    if (s.pct + 1e-9 >= rule.min) {
+      return { state: mayMiss <= 1 ? 'warn' : 'ok', text: `${fmtPct(s.pct, 0)} now · ${mayMiss > 0 ? `${mayMiss} more absence${mayMiss === 1 ? '' : 's'} allowed` : 'no more absences allowed'} (of ${all} classes)` };
+    }
+    const band = (rule.bands || []).find((b) => s.pct >= b.from && s.pct < b.to);
+    const cons = band ? `${band.steps} letter-step${band.steps === 1 ? '' : 's'} down` : rule.cons === 'F' ? 'F' : rule.cons === 'NA' ? 'NA' : 'below the minimum';
+    return { state: 'bad', text: `${fmtPct(s.pct, 0)} now — ${cons}` };
+  }
+  const comp = g.comps.find((c) => fold(c.name) === fold(rule.comp));
+  if (!comp) return { state: 'pending', text: `no "${rule.comp}" component above` };
+  const p = compPoints(comp);
+  if (rule.type === 'minAvg') {
+    if (p.avg === null) return { state: 'pending', text: 'no marks yet' };
+    return p.avg + 1e-9 >= rule.min ? { state: p.avg - rule.min < 10 ? 'warn' : 'ok', text: `average ${fmtPct(p.avg)}` }
+      : { state: 'bad', text: `average ${fmtPct(p.avg)} — ${rule.cons || 'below the minimum'}` };
+  }
+  if (rule.type === 'minCount') {
+    const left = p.total - p.submitted;
+    if (p.submitted >= rule.n) return { state: 'ok', text: `${p.submitted} done` };
+    return { state: p.submitted + left < rule.n ? 'bad' : 'pending', text: `${p.submitted} of ${rule.n} so far` };
+  }
+  return { state: 'pending', text: '' };
+}
+
+const RULE_CONS = [['', 'or else…'], ['F', 'F'], ['NA', 'NA'], ['penalty', 'grade penalty']];
+
+function rulesHTML(code) {
+  const g = gradeState(code);
+  const rules = g.rules || [];
+  const notes = g.notes || [];
+  const comps = g.comps.map((c) => c.name);
+  const consSel = (r, i) => `<select class="gr-in" data-rf="cons" data-ri="${i}">${RULE_CONS.map(([v, l]) => `<option value="${v}"${(r.cons || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const compSel = (r, i) => `<select class="gr-in" data-rf="comp" data-ri="${i}">${[...new Set([...comps, r.comp].filter(Boolean))].map((n) => `<option${n === r.comp ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  const row = (r, i) => {
+    const st = ruleStatus(code, r);
+    const body = r.type === 'attendance'
+      ? `Attendance at least <input class="gr-in gr-num small" data-rf="min" data-ri="${i}" value="${esc(r.min)}">% ${consSel(r, i)}
+         <label class="gr-check"><input type="checkbox" class="gr-in" data-rf="afterAddDrop" data-ri="${i}"${r.afterAddDrop ? ' checked' : ''}> counted after add/drop</label>
+         ${r.bands && r.bands.length ? `<span class="gr-muted">${r.bands.map((b) => `${b.from}–${b.to}%: −${b.steps}`).join(' · ')}</span>` : ''}`
+      : r.type === 'minAvg'
+        ? `${compSel(r, i)} average at least <input class="gr-in gr-num small" data-rf="min" data-ri="${i}" value="${esc(r.min)}"> ${consSel(r, i)}`
+        : `At least <input class="gr-in gr-num small" data-rf="n" data-ri="${i}" value="${esc(r.n)}"> ${compSel(r, i)} submitted ${consSel(r, i)}`;
+    return `<div class="gr-rule ${st.state}">
+      <span class="gr-rule-dot" aria-hidden="true">${st.state === 'ok' ? '✓' : st.state === 'bad' ? '!' : st.state === 'warn' ? '⚠' : '○'}</span>
+      <div class="gr-rule-body"><div>${body}</div>
+        <div class="gr-rule-status">${esc(st.text)}${r.text ? ` <span class="gr-muted" title="${esc(r.text)}">· from the syllabus</span>` : ''}</div></div>
+      <button type="button" class="icon-x" data-rule-del="${i}" title="Remove this rule" aria-label="Remove this rule">✕</button>
+    </div>`;
+  };
+  return `<div class="gr-rules">
+    <div class="gr-rules-head"><b>Rules</b>
+      <select class="gr-in" data-rule-add="${esc(code)}" aria-label="Add a rule"><option value="">+ Rule…</option>
+        <option value="attendance">Minimum attendance</option><option value="minAvg">Minimum average of a component</option>
+        <option value="minCount">At least N submitted</option></select></div>
+    ${rules.length ? rules.map(row).join('') : '<p class="cat-sub">No requirements recorded. Upload the syllabus, or add one — a minimum attendance, a component you must average above, a number of labs you must hand in.</p>'}
+    ${notes.length ? `<details class="gr-notes"><summary>Things to watch from the syllabus (${notes.length})</summary>
+      <ul>${notes.map((n, i) => `<li>${esc(n)} <button type="button" class="icon-x" data-note-del="${i}" title="Hide this note" aria-label="Hide this note">✕</button></li>`).join('')}</ul></details>` : ''}
+  </div>`;
 }
 
 /* ------------------------------------------------------------- course finder */
