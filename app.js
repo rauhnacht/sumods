@@ -1599,12 +1599,14 @@ function renderSearchResults() {
   if (!results.length) {
     box.innerHTML = `<p class="res-empty">Nothing matches “${esc(q)}” in ${esc(App.idx.name)}.</p>`;
   } else {
+    const taken = takenCourses();
     box.innerHTML = results.map((c, i) => {
       const added = !!entry(c.code);
+      const prev = !added && taken.get(c.code);
       return `<button type="button" class="res${i === (App.resultIndex || 0) ? ' active' : ''}" data-code="${esc(c.code)}">
         <span class="res-code">${esc(c.code)}</span>
         <span class="res-title">${esc(c.title)}</span>
-        <span class="res-tag${added ? ' added' : ''}">${added ? 'Added' : (c.credits !== null ? esc(creditText(c.credits, ectsOf(c.code))) : 'Add')}</span>
+        <span class="res-tag${added ? ' added' : prev ? ' taken' : ''}"${prev ? ` title="${esc(takenNote(prev))}"` : ''}>${added ? 'Added' : prev ? 'Taken' : (c.credits !== null ? esc(creditText(c.credits, ectsOf(c.code))) : 'Add')}</span>
       </button>`;
     }).join('');
   }
@@ -1975,6 +1977,21 @@ function searchUnion(query, limit = 8) {
   hits.sort((a, b) => b.score - a.score || naturalKey(a.course.code).localeCompare(naturalKey(b.course.code)));
   return hits.slice(0, limit).map((h) => h.course);
 }
+
+/** Courses that count as already taken when building the timetable of `term`: passed with a grade
+ * in any term, or sitting ungraded in an earlier term of the plan — the term you're in now, when the
+ * timetable is for the next one. A failing grade (F, W…) doesn't count, so a retake stays findable.
+ * Map code -> { term, grade }; a later entry wins. */
+function takenCourses(term = store.term) {
+  const out = new Map();
+  [...planState().terms].sort((a, b) => a.id.localeCompare(b.id)).forEach((t) => t.courses.forEach((c) => {
+    if (c.grade ? FAILING_GRADES.includes(c.grade) : !(t.id < term)) return;
+    out.set(c.code, { term: t.id, grade: c.grade || null });
+  }));
+  return out;
+}
+
+const takenNote = (info) => `${info.grade ? `Taken in ${termLabel(info.term)} (${info.grade})` : `Taking it in ${termLabel(info.term)}`}`;
 
 function allPlanned() {
   return planState().terms.flatMap((term) => term.courses.map((c) => ({ ...courseFacts(c), term: term.id })));
@@ -3920,13 +3937,15 @@ async function runFinder() {
   const move = $('#fd-move').checked;
   const seatsOnly = $('#fd-seats').checked;
   const hideTaken = $('#fd-taken').checked;
-  const taken = new Set(allPlanned().filter((c) => c.grade && !FAILING_GRADES.includes(c.grade)).map((c) => c.code));
-  const pool = [...App.idx.byCode.values()].filter((c) => !entry(c.code)
-    && (!subj || c.subj === subj) && (!level || c.level === level)
-    && (!hideTaken || !taken.has(c.code))
-    && (!q || fold(`${c.code} ${c.title}`).includes(q) || fold(c.code.replace(/\s+/g, '')).includes(q))
-    && countsToward(c.code, req))
-    .sort((a, b) => naturalKey(a.code).localeCompare(naturalKey(b.code)));
+  const taken = takenCourses();
+  let hidden = 0;
+  const pool = [...App.idx.byCode.values()].filter((c) => {
+    if (entry(c.code) || (subj && c.subj !== subj) || (level && c.level !== level)) return false;
+    if (q && !fold(`${c.code} ${c.title}`).includes(q) && !fold(c.code.replace(/\s+/g, '')).includes(q)) return false;
+    if (!countsToward(c.code, req)) return false;
+    if (hideTaken && taken.has(c.code)) { hidden += 1; return false; }
+    return true;
+  }).sort((a, b) => naturalKey(a.code).localeCompare(naturalKey(b.code)));
 
   const found = [];
   const status = $('#fd-status');
@@ -3944,7 +3963,8 @@ async function runFinder() {
   found.sort((a, b) => (a.fit.how === 'asis' ? 0 : 1) - (b.fit.how === 'asis' ? 0 : 1));
   App.finderFound = found;
   const asis = found.filter((f) => f.fit.how === 'asis').length;
-  status.textContent = `${found.length} of ${pool.length} course${pool.length === 1 ? '' : 's'} fit — ${asis} as your timetable is, ${found.length - asis} if you move a section.`;
+  status.textContent = `${found.length} of ${pool.length} course${pool.length === 1 ? '' : 's'} fit — ${asis} as your timetable is, ${found.length - asis} if you move a section.`
+    + (hidden ? ` ${hidden} course${hidden === 1 ? '' : 's'} you've already taken ${hidden === 1 ? 'is' : 'are'} hidden.` : '');
   const row = ({ course, fit }, i) => {
     const how = fit.how === 'asis' ? '' : `<span class="fd-badge move">move ${esc(fit.moved.map((c) => {
       const secs = App.idx.byCode.get(c).components.map((comp) => App.idx.byCrn.get(fit.picks[c][comp.type])).filter(Boolean);
@@ -3952,9 +3972,11 @@ async function runFinder() {
     }).join(', '))}</span>`;
     const secs = course.components.map((comp) => App.idx.byCrn.get(fit.sel[comp.type])).filter(Boolean);
     const when = secs.flatMap((s) => s.meetings.map((m) => `${DAYS[m.day]} ${hhmm(m.start)}`)).join(', ');
-    return `<div class="fd-row">
-      <div class="fd-main"><b>${esc(course.code)}</b> <span>${esc(course.title)}</span>
-        <div class="fd-sub">${course.credits != null ? `${esc(creditText(course.credits, ectsOf(course.code)))} · ` : ''}${esc(when || 'no fixed time')} ${how}</div></div>
+    const prev = taken.get(course.code);
+    return `<div class="fd-row${prev ? ' taken' : ''}">
+      <div class="fd-main"><b>${esc(course.code)}</b> <span>${esc(course.title)}</span>${prev ? ' <span class="fd-badge taken">Previously taken</span>' : ''}
+        <div class="fd-sub">${course.credits != null ? `${esc(creditText(course.credits, ectsOf(course.code)))} · ` : ''}${esc(when || 'no fixed time')} ${how}</div>
+        ${prev ? `<div class="fd-warn">⚠ ${esc(takenNote(prev))} — adding it again means retaking it.</div>` : ''}</div>
       <button type="button" class="btn" data-fd-info="${esc(course.code)}">Info</button>
       <button type="button" class="btn primary" data-fd-add="${i}">Add</button>
     </div>`;
@@ -3978,7 +4000,8 @@ function addFromFinder(i) {
   t.order.push(course.code);
   save();
   render();
-  toast(`${course.code} added${fit.how === 'moved' ? ` — moved ${fit.moved.join(', ')}` : ''}`, { action: 'Undo', onAction: undo });
+  const prev = takenCourses().get(course.code);
+  toast(`${course.code} added${fit.how === 'moved' ? ` — moved ${fit.moved.join(', ')}` : ''}${prev ? ` (already taken: ${takenNote(prev)})` : ''}`, { action: 'Undo', onAction: undo });
   runFinder();                                          // the timetable changed, so re-check the rest
 }
 

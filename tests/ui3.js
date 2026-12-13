@@ -535,6 +535,37 @@ async function finalsCardTest() {
   return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
 }
 
+/* course finder: courses taken before (graded, or in progress in an earlier plan term) are hidden or flagged */
+async function takenFinderTest() {
+  const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${x ? ' — ' + x : ''}`);
+  const b = await chromium.launch(launchOptions());
+  const p = await (await b.newContext({ viewport: { width: 1300, height: 950 } })).newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + path.resolve(root, 'dist/sumods.html')); await p.waitForSelector('#grid .tt');
+  await p.evaluate(async () => {
+    store.plan = { program: null, terms: [
+      { id: '202502', courses: [{ code: 'CS 201', grade: 'A' }, { code: 'ECON 201', grade: 'F' }] },
+      { id: '202601', courses: [{ code: 'MATH 201' }] }] };
+    await setTerm('202602');
+  });
+  await p.waitForTimeout(600);
+  const spring = await p.evaluate(() => [...takenCourses().keys()].sort());
+  check('planning spring: passed and current-term courses count as taken, a failed one does not', JSON.stringify(spring) === '["CS 201","MATH 201"]', JSON.stringify(spring));
+  await p.evaluate(() => { openFinder(); document.querySelector('#fd-q').value = '201'; });
+  await p.evaluate(() => runFinder()); await p.waitForTimeout(1500);
+  const shown = async () => p.$$eval('#fd-results .fd-row b', (es) => es.map((e) => e.textContent));
+  const on = await shown();
+  check('with the tick, taken courses are left out', !on.includes('CS 201') && !on.includes('MATH 201') && on.includes('ECON 201'), on.join(','));
+  await p.uncheck('#fd-taken'); await p.evaluate(() => runFinder()); await p.waitForTimeout(1500);
+  const flagged = await p.$$eval('.fd-row.taken b', (es) => es.map((e) => e.textContent).sort());
+  check('without it they show, flagged as previously taken', JSON.stringify(flagged) === '["CS 201","MATH 201"]', JSON.stringify(flagged));
+  const fall = await p.evaluate(async () => { document.querySelector('#dlg-finder').close(); await setTerm('202601'); return [...takenCourses().keys()]; });
+  check('in the current term its own courses are not "taken"', JSON.stringify(fall) === '["CS 201"]', JSON.stringify(fall));
+  console.log(log.join('\n')); console.log('errors:', errs.length ? errs : 'none');
+  await b.close();
+  return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
+}
+
 (async () => {
   const teardown = setup();
   let failed = 0;
@@ -547,6 +578,7 @@ async function finalsCardTest() {
     failed += await todayTest();
     failed += await round27Test();
     failed += await finalsCardTest();
+    failed += await takenFinderTest();
   } finally {
     teardown();
   }
