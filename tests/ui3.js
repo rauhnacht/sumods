@@ -591,9 +591,20 @@ async function gradesTest() {
     return { n: s.length, holiday: s.some((x) => x.date === '2026-10-29'), first: s[0].date >= '2026-09-28' };
   });
   check('class sessions follow the calendar (no class on 29 Oct)', n.n > 10 && !n.holiday && n.first, JSON.stringify(n));
-  await p.click('.gr-recent .att-btn.yes >> nth=0'); await p.click('.gr-recent .att-btn.no >> nth=1');
+  // past days are marked under Grades → Past attendance; "–" (no attendance taken) leaves a class out
+  await p.click('[data-past-toggle]');
+  await p.click('.gr-past .att-btn.yes >> nth=0'); await p.click('.gr-past .att-btn.no >> nth=1'); await p.click('.gr-past .att-btn.void >> nth=2');
   const overall = (await p.textContent('.gr-overall')).replace(/\s+/g, ' ');
-  check('attendance: one attended, one missed is 50%', /50%/.test(overall) && /1 attended · 1 missed/.test(overall), overall);
+  check('attendance: one present, one absent is 50%, the "–" class is left out', /50%/.test(overall) && /1 present · 1 absent/.test(overall) && /1 without attendance/.test(overall), overall);
+  const future = await p.evaluate(() => { const el = document.createElement('button'); Object.assign(el.dataset, { att: 'CS 201', key: '2026-12-20|1|600', v: '1' }); return markAttendance(el); });
+  check('a day that hasn\'t come can\'t be marked', future === false);
+  await p.evaluate(() => setView('today')); await p.waitForTimeout(300);
+  check('Today has no attendance buttons on Sunday 13 Dec, and none on later days', await p.locator('#today-body .att-btns').count() === 0);
+  await p.clock.setFixedTime(new Date('2026-12-15T14:00:00+03:00'));   // Tuesday: CS 201 at 08:40
+  await p.evaluate(() => renderToday());
+  check('Today: buttons next to today\'s classes only', await p.locator('#today-body .is-today .att-btns').count() >= 1 && await p.locator('#today-body .day-card:not(.is-today) .att-btns').count() === 0);
+  const rep = await p.evaluate(() => gradeReportHTML());
+  check('the report lists the course with its attendance', rep.includes('CS 201') && /P present, A absent/.test(rep));
   console.log(log.join('\n')); console.log('errors:', errs.length ? errs : 'none');
   await b.close();
   return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;

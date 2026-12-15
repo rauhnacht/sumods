@@ -92,8 +92,11 @@ scraper/seats.py     seat availability per CRN
   login, so they aren't scraped) or add components by hand, then type "got / out of" for each
   quiz, midterm and final. It shows the average so far, points earned of points graded, the best
   still possible and, with a target, what the rest needs. Below, every class held so far (from the
-  academic calendar: holidays skipped, make-up days added) can be marked attended or missed, with
-  the attendance rate per course and overall; this week's classes sit at the top for quick ticks.
+  academic calendar: holidays skipped, make-up days added) is marked ✓ present, ✕ absent or – no
+  attendance taken (left out of the rate). Today's classes are marked on the Today tab, next to
+  each class; earlier days under "Past attendance" at the bottom of Grades (filter by course, only
+  unmarked); days that haven't come can't be marked. "Export report (PDF)" prints the term's grades,
+  rules and attendance day by day (Save as PDF in the print window).
   Kept in the browser, in `store.grades`, and in backups.
 - **Syllabus upload** — on a Grades card, open the syllabus (PDF, the page saved as HTML, or text);
   it is read in the browser, never uploaded. Out of it come the grading table (one or two components

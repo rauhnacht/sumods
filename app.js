@@ -3024,14 +3024,17 @@ function renderToday() {
   };
   const classRow = (b, live) => {
     const s = b.off ? { label: 'holiday', cls: 'off' } : live ? status(b) : { label: '', cls: '' };
+    // attendance is marked here, on the day itself; earlier days are in Grades → Past attendance
+    const att = live && !b.off && b.kind === 'sel' && b.courseCode
+      ? attButtons(b.courseCode, `${todayISO}|${b.crn}|${b.start}`, gradeState(b.courseCode).att[`${todayISO}|${b.crn}|${b.start}`]) : '';
     const tag = b.makeup ? `<span class="today-tag">make-up for ${esc(dayLabel(b.makeup))}</span>` : '';
-    return `<div class="today-row ${s.cls}">
+    return `<div class="today-row ${s.cls}${att ? ' has-att' : ''}">
       <span class="today-time">${esc(hhmm(b.start))}<small>${esc(hhmm(b.end))}</small></span>
       <span class="today-main">
         <span class="today-code c${b.color}">${esc(b.code)}${b.group && b.group !== '0' ? ` ${esc(b.group)}` : ''}</span>
         ${b.where ? `<span class="today-where">${esc(b.where)}</span>` : ''}${tag}
       </span>
-      <span class="today-status">${esc(s.label)}</span>
+      <span class="today-status">${esc(s.label)}</span>${att}
     </div>`;
   };
   const examRow = ({ exam, sec }) => `<div class="today-row exam">
@@ -3895,11 +3898,34 @@ function classSessions(code, until = istanbulToday()) {
   return out;
 }
 
+/** Marks: 1 present, 0 absent, 2 "no attendance taken that day" — which leaves the class out of the count. */
+const ATT_PRESENT = 1, ATT_ABSENT = 0, ATT_VOID = 2;
+
 function attendanceStats(sessions, att) {
-  let yes = 0, no = 0;
-  sessions.forEach((s) => { if (att[s.key] === 1) yes += 1; else if (att[s.key] === 0) no += 1; });
-  return { yes, no, held: sessions.length, unmarked: sessions.length - yes - no,
-    pct: yes + no ? (yes / (yes + no)) * 100 : null };
+  let yes = 0, no = 0, voided = 0;
+  sessions.forEach((s) => {
+    const v = att[s.key];
+    if (v === ATT_PRESENT) yes += 1; else if (v === ATT_ABSENT) no += 1; else if (v === ATT_VOID) voided += 1;
+  });
+  const held = sessions.length - voided;
+  return { yes, no, voided, held, unmarked: held - yes - no, pct: yes + no ? (yes / (yes + no)) * 100 : null };
+}
+
+/** ✓ present · ✕ absent · – no attendance taken. Tapping the lit one clears it. */
+const attButtons = (code, key, mark) => `<span class="att-btns">
+  <button type="button" class="att-btn yes${mark === ATT_PRESENT ? ' on' : ''}" data-att="${esc(code)}" data-key="${esc(key)}" data-v="1" title="Present" aria-label="Present">✓</button>
+  <button type="button" class="att-btn no${mark === ATT_ABSENT ? ' on' : ''}" data-att="${esc(code)}" data-key="${esc(key)}" data-v="0" title="Absent" aria-label="Absent">✕</button>
+  <button type="button" class="att-btn void${mark === ATT_VOID ? ' on' : ''}" data-att="${esc(code)}" data-key="${esc(key)}" data-v="2" title="No attendance taken — leave this class out" aria-label="No attendance taken">–</button></span>`;
+
+/** One tap on an attendance button, from Today or Grades. Only days that have come can be marked. */
+function markAttendance(el) {
+  const key = el.dataset.key;
+  if (!key || key.slice(0, 10) > istanbulToday()) return false;
+  const g = gradeState(el.dataset.att);
+  const v = Number(el.dataset.v);
+  if (g.att[key] === v) delete g.att[key]; else g.att[key] = v;
+  save();
+  return true;
 }
 
 const gradeCodes = () => tt().order.filter((c) => {
@@ -3945,7 +3971,7 @@ function attSummaryHTML(code, sessions) {
   const rule = (gradeState(code).rules || []).find((r) => r.type === 'attendance');
   const floor = rule && numOrNull(rule.min) !== null ? numOrNull(rule.min) : 70;
   return `<span class="gr-att-pct ${s.pct !== null && s.pct < floor ? 'low' : ''}">${fmtPct(s.pct, 0)}</span>
-    <span class="gr-muted">attended ${s.yes} of ${s.yes + s.no} marked${s.unmarked ? ` · ${s.unmarked} not marked` : ''} · ${s.held} held so far</span>`;
+    <span class="gr-muted">present ${s.yes} of ${s.yes + s.no}${s.unmarked ? ` · ${s.unmarked} not marked` : ''}${s.voided ? ` · ${s.voided} without attendance` : ''} · ${s.held} held so far</span>`;
 }
 
 const TYPE_LETTER = (type) => (!type ? 'L' : type === 'R' ? 'R' : type === 'L' ? 'Lab' : type);
@@ -3962,42 +3988,23 @@ function renderGrades() {
   const sessionsBy = Object.fromEntries(codes.map((c) => [c, classSessions(c, today)]));
   const haveCal = codes.some((c) => sessionsBy[c]);
 
-  // overall attendance, and the recent classes still waiting for a tick
-  let allYes = 0, allNo = 0, allHeld = 0;
-  const recent = [];
+  let allYes = 0, allNo = 0, allHeld = 0, allVoid = 0;
   codes.forEach((code) => {
-    const sessions = sessionsBy[code];
-    if (!sessions) return;
-    const att = gradeState(code).att;
-    const s = attendanceStats(sessions, att);
-    allYes += s.yes; allNo += s.no; allHeld += s.held;
-    sessions.filter((x) => x.date >= addDaysISO(today, -6)).forEach((x) => recent.push({ ...x, course: code, mark: att[x.key] }));
+    if (!sessionsBy[code]) return;
+    const s = attendanceStats(sessionsBy[code], gradeState(code).att);
+    allYes += s.yes; allNo += s.no; allHeld += s.held; allVoid += s.voided;
   });
-  recent.sort((a, b) => b.date.localeCompare(a.date) || a.start - b.start);
-  const markBtns = (code, key, mark) => `<span class="att-btns">
-      <button type="button" class="att-btn yes${mark === 1 ? ' on' : ''}" data-att="${esc(code)}" data-key="${esc(key)}" data-v="1" title="Attended" aria-label="Attended">✓</button>
-      <button type="button" class="att-btn no${mark === 0 ? ' on' : ''}" data-att="${esc(code)}" data-key="${esc(key)}" data-v="0" title="Missed" aria-label="Missed">✕</button></span>`;
 
   const head = `
     <div class="gr-top card">
       <div>
         <h2 class="gr-title">Grades &amp; attendance · ${esc(App.idx.name)}</h2>
-        <p class="cat-sub">Paste the Assessment table from each course's syllabus (SU Members view) or type the components in, then fill in your marks as they come back. Everything stays in this browser.</p>
+        <p class="cat-sub">Upload each course's syllabus or type the grading components in, then fill in your marks as they come back. Attendance is marked on the Today tab, next to each class; earlier days are under "Past attendance" at the bottom. Everything stays in this browser.</p>
+        <button type="button" class="btn" id="gr-report">Export report (PDF)</button>
       </div>
       ${haveCal ? `<div class="gr-overall"><span class="gr-att-pct ${allYes + allNo && (allYes / (allYes + allNo)) * 100 < 70 ? 'low' : ''}">${allYes + allNo ? fmtPct((allYes / (allYes + allNo)) * 100, 0) : '—'}</span>
-        <span class="gr-muted">of your classes attended so far<br>${allYes} attended · ${allNo} missed · ${allHeld - allYes - allNo} not marked</span></div>` : ''}
+        <span class="gr-muted">of your classes attended so far<br>${allYes} present · ${allNo} absent · ${allHeld - allYes - allNo} not marked${allVoid ? ` · ${allVoid} without attendance` : ''}</span></div>` : ''}
     </div>
-    ${haveCal && recent.length ? `<div class="card gr-recent">
-      <h3 class="side-head">This week's classes</h3>
-      ${recent.map((x) => `<div class="att-row${x.mark === undefined ? ' open' : ''}">
-        <span class="att-date${x.date === today ? ' today' : ''}">${esc(x.date === today ? 'Today' : dayLabel(x.date))}</span>
-        <span class="att-time">${esc(hhmm(x.start))}</span>
-        <span class="reg-code c${(entry(x.course) || {}).color || 0}">${esc(x.code)}</span>
-        <span class="gr-muted att-where">${esc(x.where || '')}</span>
-        ${markBtns(x.course, x.key, x.mark)}
-      </div>`).join('')}
-      <button type="button" class="btn quiet" data-att-all-week="1">Mark the unmarked ones as attended</button>
-    </div>` : ''}
     ${!haveCal ? '<p class="cat-sub">Attendance needs this term\'s academic calendar (first and last day of classes, holidays), which isn\'t available for this term.</p>' : ''}`;
 
   const card = (code) => {
@@ -4026,7 +4033,6 @@ function renderGrades() {
         </div>`).join('')}</div>
       </div>`;
     }).join('');
-    const byDate = sessions ? sessions.slice().reverse() : [];
     return `<article class="gr-card card c${e.color}" data-gr="${esc(code)}">
       <header class="gr-head">
         <div><b class="gr-code">${esc(code)}</b> <span class="gr-muted">${esc(course.title)}</span></div>
@@ -4047,19 +4053,46 @@ function renderGrades() {
       </div>
       ${g.syllabus ? `<p class="cat-sub">Read from <b>${esc(g.syllabus.name)}</b> on ${esc(dayLabel(g.syllabus.at))} — check the components and rules against it; syllabi are written freely.</p>` : ''}
       ${rulesHTML(code)}
-      ${sessions ? `<details class="gr-att"${App.grOpen && App.grOpen.has(code) ? ' open' : ''}>
-        <summary><b>Attendance</b> <span data-att-summary>${attSummaryHTML(code, sessions)}</span></summary>
-        ${byDate.length ? `<div class="att-list">${byDate.map((x) => `<div class="att-row${g.att[x.key] === undefined ? ' open' : ''}">
-          <span class="att-date${x.date === today ? ' today' : ''}">${esc(dayLabel(x.date))}</span>
-          <span class="att-time">${esc(hhmm(x.start))}</span>
-          <span class="att-type" title="${x.type ? 'Recitation / lab' : 'Lecture'}">${esc(x.code)}</span>
-          ${markBtns(code, x.key, g.att[x.key])}
-        </div>`).join('')}</div>
-        <button type="button" class="btn quiet" data-att-all="${esc(code)}">Mark the unmarked ones as attended</button>` : ''}
-      </details>` : ''}
+      ${sessions ? `<div class="gr-att"><b>Attendance</b> <span data-att-summary>${attSummaryHTML(code, sessions)}</span></div>` : ''}
     </article>`;
   };
-  host.innerHTML = head + codes.map(card).join('');
+  host.innerHTML = head + codes.map(card).join('') + (haveCal ? pastAttendanceHTML(codes, sessionsBy) : '');
+}
+
+/** "Past attendance", at the bottom of Grades: every class held before today, by day, newest first —
+ * all courses or one, and optionally only the ones still unmarked. */
+function pastAttendanceHTML(codes, sessionsBy) {
+  const st = App.grPast || (App.grPast = { open: false, course: '', onlyOpen: false });
+  const today = istanbulToday();
+  const rows = [];
+  codes.forEach((code) => (sessionsBy[code] || []).forEach((x) => {
+    if (x.date >= today || (st.course && st.course !== code)) return;
+    const mark = gradeState(code).att[x.key];
+    if (st.onlyOpen && mark !== undefined) return;
+    rows.push({ ...x, course: code, mark });
+  }));
+  rows.sort((a, b) => b.date.localeCompare(a.date) || a.start - b.start);
+  const open = rows.filter((r) => r.mark === undefined).length;
+  let lastDate = '';
+  return `<section class="card gr-past">
+    <button type="button" class="gr-past-toggle" data-past-toggle aria-expanded="${st.open}">
+      <b>Past attendance</b><span class="gr-muted">${st.open ? 'hide' : `show earlier days${open ? ` · ${open} not marked` : ''}`}</span></button>
+    ${st.open ? `<div class="gr-past-filters">
+        <select class="select" data-past-course aria-label="Course"><option value="">All courses</option>${codes.map((c) => `<option${c === st.course ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <label class="gr-check"><input type="checkbox" data-past-open${st.onlyOpen ? ' checked' : ''}> only unmarked</label>
+        ${open ? `<button type="button" class="btn quiet" data-att-fill="1">Mark the ${open} unmarked as present</button>` : ''}
+      </div>
+      ${rows.length ? `<div class="att-list">${rows.map((x) => {
+        const head = x.date !== lastDate ? `<div class="att-day">${esc(dayLabel(x.date))}</div>` : '';
+        lastDate = x.date;
+        return `${head}<div class="att-row${x.mark === undefined ? ' open' : ''}">
+          <span class="att-time">${esc(hhmm(x.start))}</span>
+          <span class="reg-code c${(entry(x.course) || {}).color || 0}">${esc(x.code)}</span>
+          <span class="gr-muted att-where">${esc(x.where || '')}</span>
+          ${attButtons(x.course, x.key, x.mark)}
+        </div>`;
+      }).join('')}</div>` : `<p class="cat-sub">${st.onlyOpen ? 'Everything is marked.' : 'No classes before today yet.'}</p>`}` : ''}
+  </section>`;
 }
 
 /** Typing in a box updates the numbers in place, so the cursor stays where it is. */
@@ -4097,6 +4130,13 @@ async function onSyllabusFile(input) {
 
 function onGradeInput(e) {
   const ds = e.target.dataset || {};
+  if (ds.pastCourse !== undefined || ds.pastOpen !== undefined) {
+    if (e.type !== 'change') return;
+    App.grPast = { ...(App.grPast || {}), open: true,
+      ...(ds.pastCourse !== undefined ? { course: e.target.value } : { onlyOpen: e.target.checked }) };
+    renderGrades();
+    return;
+  }
   if ((ds.grFile || ds.ruleAdd !== undefined) && e.type !== 'change') return;
   if (e.type === 'change' && ds.grFile) { onSyllabusFile(e.target); return; }
   if (e.type === 'change' && e.target.dataset && e.target.dataset.ruleAdd !== undefined) {
@@ -4166,22 +4206,20 @@ function onGradeClick(e) {
   const b = (sel) => e.target.closest(sel);
   let el;
   if ((el = b('[data-att]'))) {
-    const g = gradeState(el.dataset.att);
-    const v = Number(el.dataset.v);
-    if (g.att[el.dataset.key] === v) delete g.att[el.dataset.key]; else g.att[el.dataset.key] = v;
-    save(); renderGrades();
-  } else if ((el = b('[data-att-all]'))) {
-    const code = el.dataset.attAll;
-    const g = gradeState(code);
-    (classSessions(code) || []).forEach((s) => { if (g.att[s.key] === undefined) g.att[s.key] = 1; });
-    save(); renderGrades(); keepOpen(code);
-  } else if (b('[data-att-all-week]')) {
-    const from = addDaysISO(istanbulToday(), -6);
-    gradeCodes().forEach((code) => {
+    if (markAttendance(el)) renderGrades();
+  } else if (b('[data-past-toggle]')) {
+    App.grPast = { ...(App.grPast || {}), open: !(App.grPast && App.grPast.open) };
+    renderGrades();
+  } else if (b('[data-att-fill]')) {
+    const st = App.grPast || {};
+    const today = istanbulToday();
+    gradeCodes().filter((c) => !st.course || st.course === c).forEach((code) => {
       const g = gradeState(code);
-      (classSessions(code) || []).forEach((s) => { if (s.date >= from && g.att[s.key] === undefined) g.att[s.key] = 1; });
+      (classSessions(code) || []).forEach((x) => { if (x.date < today && g.att[x.key] === undefined) g.att[x.key] = ATT_PRESENT; });
     });
     save(); renderGrades();
+  } else if (b('#gr-report')) {
+    printGradeReport();
   } else if ((el = b('[data-gr-add]'))) {
     gradeState(el.dataset.grAdd).comps.push({ name: 'Component', weight: '', items: [{ got: '', max: '100' }] });
     save(); renderGrades();
@@ -4231,10 +4269,89 @@ function onGradeClick(e) {
   }
 }
 
-function keepOpen(code) {
-  (App.grOpen || (App.grOpen = new Set())).add(code);
-  const d = $(`[data-gr="${CSS.escape(code)}"] .gr-att`);
-  if (d) d.open = true;
+
+/** The term's grades and attendance as a printable page: summary, then per course the components with
+ * every mark, the rules and where they stand, and the attendance day by day. */
+function gradeReportHTML() {
+  const codes = gradeCodes();
+  const today = istanbulToday();
+  const MARK = { 1: 'P', 0: 'A', 2: '–' };
+  const rowsSummary = codes.map((code) => {
+    const g = gradeState(code);
+    const t = gradeTotals(g);
+    const sessions = classSessions(code, today);
+    const a = sessions ? attendanceStats(sessions, g.att) : null;
+    return `<tr><td><b>${esc(code)}</b><br><small>${esc(App.idx.byCode.get(code).title)}</small></td>
+      <td class="n">${t.avg === null ? '—' : fmtPct(t.avg)}</td><td class="n">${g.comps.length ? `${fmtPts(t.earned)} / ${fmtPts(t.graded)}` : '—'}</td>
+      <td class="n">${g.comps.length ? fmtPts(t.maxPossible) : '—'}</td>
+      <td class="n">${a && a.pct !== null ? fmtPct(a.pct, 0) : '—'}</td><td class="n">${a ? `${a.yes} / ${a.no} / ${a.voided}` : '—'}</td></tr>`;
+  }).join('');
+  const courseSection = (code) => {
+    const g = gradeState(code);
+    const t = gradeTotals(g);
+    const comps = g.comps.map((c) => {
+      const items = c.items && c.items.length ? c.items : [{}];
+      const marks = items.map((it) => (numOrNull(it.got) !== null ? `${it.got}/${it.max || 100}` : '·')).join('  ');
+      const p = compPoints(c);
+      return `<tr><td>${esc(c.name)}${c.drop && items.length > 1 ? ` <small>(best ${p.keep} of ${items.length})</small>` : ''}</td><td class="n">${esc(c.weight)}%</td>
+        <td class="marks">${esc(marks)}</td><td class="n">${p.avg === null ? '—' : fmtPct(p.avg)}</td><td class="n">${fmtPts(p.earned)}</td></tr>`;
+    }).join('');
+    const rules = (g.rules || []).map((r) => {
+      const st = ruleStatus(code, r);
+      const what = r.type === 'attendance' ? `Attendance at least ${r.min}%` : r.type === 'minAvg' ? `${r.comp} average at least ${r.min}${r.cons ? ` (else ${r.cons})` : ''}`
+        : `At least ${r.n} ${r.comp}${r.cons ? ` (else ${r.cons})` : ''}`;
+      return `<li class="${st.state}">${st.state === 'ok' ? '✓' : st.state === 'bad' ? '✗' : st.state === 'warn' ? '!' : '○'} ${esc(what)} — ${esc(st.text)}</li>`;
+    }).join('');
+    const sessions = classSessions(code, today) || [];
+    const att = sessions.map((x) => `<span class="att ${{ 1: 'p', 0: 'a', 2: 'v' }[g.att[x.key]] || 'u'}">${esc(dayLabel(x.date, false))}${x.type ? ` ${esc(x.code.replace(code, '').trim() || x.type)}` : ''} ${MARK[g.att[x.key]] ?? '?'}</span>`).join('');
+    return `<section><h2>${esc(code)} <small>${esc(App.idx.byCode.get(code).title)}</small></h2>
+      ${g.comps.length ? `<table><tr><th>Component</th><th class="n">Weight</th><th>Marks</th><th class="n">Average</th><th class="n">Points</th></tr>${comps}
+        <tr class="total"><td>Total</td><td class="n">${fmtPts(t.weightSum)}%</td><td></td><td class="n">${t.avg === null ? '—' : fmtPct(t.avg)}</td><td class="n">${fmtPts(t.earned)} / ${fmtPts(t.graded)}</td></tr></table>`
+        : '<p class="muted">No grading components entered.</p>'}
+      ${rules ? `<ul class="rules">${rules}</ul>` : ''}
+      ${(g.notes || []).length ? `<details open><summary>From the syllabus</summary><ul class="notes">${g.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}
+      ${sessions.length ? `<p class="att-head">Attendance — P present, A absent, – no attendance taken, ? not marked</p><div class="atts">${att}</div>` : ''}
+    </section>`;
+  };
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(App.idx.name)} — grades and attendance</title><style>
+    :root { color-scheme: light; } html { background: #fff; }
+    body { font: 11pt/1.4 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #111; background: #fff; margin: 18mm 14mm; }
+    h1 { font-size: 18pt; margin: 0 0 2pt; } h2 { font-size: 13pt; margin: 18pt 0 6pt; border-bottom: 1px solid #ccc; padding-bottom: 3pt; }
+    h2 small, td small { font-weight: 400; color: #555; } .muted, .sub { color: #555; }
+    table { width: 100%; border-collapse: collapse; font-size: 10pt; } th, td { text-align: left; padding: 3pt 5pt; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
+    th { font-size: 9pt; color: #444; } .n { text-align: right; white-space: nowrap; } .marks { font-family: ui-monospace, Menlo, monospace; font-size: 9pt; }
+    tr.total td { font-weight: 700; border-top: 1px solid #999; }
+    ul.rules { list-style: none; padding: 0; margin: 6pt 0; font-size: 10pt; } ul.rules li.bad { color: #b00020; font-weight: 600; } ul.rules li.ok { color: #0d6e50; }
+    ul.notes { font-size: 9pt; color: #444; margin: 4pt 0; } details summary { font-size: 10pt; font-weight: 600; }
+    .att-head { font-size: 9pt; color: #555; margin: 8pt 0 3pt; } .atts { display: flex; flex-wrap: wrap; gap: 3pt; }
+    .att { font-size: 8pt; border: 1px solid #ddd; border-radius: 3pt; padding: 1pt 4pt; } .att.p { background: #e3f5ed; } .att.a { background: #fde2e4; } .att.v { color: #888; } .att.u { border-style: dashed; }
+    section { break-inside: avoid-page; } @page { size: A4; margin: 0; }
+  </style></head><body>
+    <h1>Grades and attendance</h1>
+    <p class="sub">${esc(App.idx.name)} · as of ${esc(fmtDate(today))} · SUMods</p>
+    <table><tr><th>Course</th><th class="n">Average so far</th><th class="n">Points</th><th class="n">Best possible</th><th class="n">Attendance</th><th class="n">P / A / –</th></tr>${rowsSummary}</table>
+    ${codes.map(courseSection).join('')}
+  </body></html>`;
+}
+
+/** Prints the report from a hidden frame; "Save as PDF" in the print dialog makes the file. */
+function printGradeReport() {
+  if (!gradeCodes().length) { toast('Add your courses to the timetable first'); return; }
+  const old = $('#gr-report-frame');
+  if (old) old.remove();
+  const frame = document.createElement('iframe');
+  frame.id = 'gr-report-frame';
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  frame.srcdoc = gradeReportHTML();
+  frame.onload = () => {
+    try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch {
+      const w = window.open('', '_blank');           // a browser that won't print a frame: show it in a tab instead
+      if (w) { w.document.write(gradeReportHTML()); w.document.close(); w.print(); }
+    }
+  };
+  document.body.appendChild(frame);
+  toast('Choose "Save as PDF" in the print window');
 }
 
 /* ------------------------------------------------------------- syllabus reader (Grades tab) */
@@ -5419,14 +5536,10 @@ function bindEvents() {
     $('#grades-body').addEventListener('click', onGradeClick);
     $('#grades-body').addEventListener('input', onGradeInput);
     $('#grades-body').addEventListener('change', onGradeInput);
-    $('#grades-body').addEventListener('toggle', (e) => {        // remember open attendance lists across re-draws
-      const card = e.target.closest && e.target.classList.contains('gr-att') && e.target.closest('[data-gr]');
-      if (!card) return;
-      const open = App.grOpen || (App.grOpen = new Set());
-      if (e.target.open) open.add(card.dataset.gr); else open.delete(card.dataset.gr);
-    }, true);
   }
   $('#today-body').addEventListener('click', (e) => {
+    const attBtn = e.target.closest('[data-att]');
+    if (attBtn) { if (markAttendance(attBtn)) renderToday(); return; }
     if (e.target.id === 'today-more') { App.todayDays = (App.todayDays || 7) + 7; renderToday(); }
   });
   $('#plan-body').addEventListener('click', (e) => {
