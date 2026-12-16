@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated": "2026-12-16T03:43:24Z",
+ "updated": "2026-12-16T15:21:55Z",
  "il": "İstanbul",
  "ilce": "Tuzla",
  "source": "https://www.mgm.gov.tr/tahmin/il-ve-ilceler.aspx?il=İstanbul&ilce=Tuzla",
@@ -16,7 +16,7 @@
   {
    "date": "2026-12-17",
    "min": 3,
-   "max": 10,
+   "max": 12,
    "code": "cloud",
    "text": "PUS",
    "event": "PUS"
@@ -32,15 +32,23 @@
   {
    "date": "2026-12-19",
    "min": 7,
-   "max": 15,
+   "max": 14,
    "code": "partly",
    "text": "Partly cloudy",
    "event": "PB"
   },
   {
    "date": "2026-12-20",
-   "min": 8,
-   "max": 15,
+   "min": 9,
+   "max": 17,
+   "code": "partly",
+   "text": "Partly cloudy",
+   "event": "PB"
+  },
+  {
+   "date": "2026-12-21",
+   "min": 9,
+   "max": 17,
    "code": "partly",
    "text": "Partly cloudy",
    "event": "PB"
