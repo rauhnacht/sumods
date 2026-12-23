@@ -47,6 +47,8 @@ def main():
         "infoAll": json.loads((ROOT / "data" / "info-all.json").read_text(encoding="utf-8"))
                    if (ROOT / "data" / "info-all.json").exists() else None,
         "catalog": json.loads(catalog_path.read_text(encoding="utf-8")) if catalog_path.exists() else None,
+        "guides": json.loads((ROOT / "data" / "guides.json").read_text(encoding="utf-8"))
+                  if (ROOT / "data" / "guides.json").exists() else None,
         "programs": json.loads(programs_path.read_text(encoding="utf-8")).get("programs", [])
         if programs_path.exists() else [],
         "index": index,

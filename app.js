@@ -5204,6 +5204,51 @@ function applyTheme() {
   }
 }
 
+/* --------------------------------------------------------------------- guides */
+/* content/guides/*.md, turned into data/guides.json by build_guides.py (and into static pages at /guides/). */
+
+async function loadGuides() {
+  if (App.guides !== undefined) return App.guides;
+  if (window.SUMODS_DATA) return (App.guides = (window.SUMODS_DATA.guides || {}).guides || []);
+  try { App.guides = (await fetchJSON('data/guides.json')).guides || []; } catch { App.guides = []; }
+  return App.guides;
+}
+
+const guideCard = (g) => `<a class="guide-card" href="#guide/${esc(g.slug)}" data-guide="${esc(g.slug)}">
+  <span class="guide-tag">${esc(g.tag || 'Guide')}</span><b>${esc(g.title)}</b><span>${esc(g.description)}</span>
+  <small>${g.minutes} min read</small></a>`;
+
+function renderGuides() {
+  const host = $('#guides-body');
+  if (!host) return;
+  if (App.guides === undefined) { loadGuides().then(() => { if (store.view === 'guides') renderGuides(); }); host.innerHTML = '<p class="cat-sub">Loading…</p>'; return; }
+  const g = App.guide && App.guides.find((x) => x.slug === App.guide);
+  if (!g) {
+    host.innerHTML = `<div class="guides-head"><h2>Guides</h2>
+      <p class="cat-sub">Registration, finals, the academic calendar and getting the most out of SUMods.</p></div>
+      <div class="guide-grid">${App.guides.map(guideCard).join('') || '<p class="empty-note">No guides yet.</p>'}</div>`;
+    return;
+  }
+  const others = App.guides.filter((x) => x.slug !== g.slug).slice(0, 3);
+  host.innerHTML = `<article class="guide">
+    <button type="button" class="btn quiet small" data-guide-back>← All guides</button>
+    <p class="guide-tag">${esc(g.tag || 'Guide')} · ${g.minutes} min read · updated ${esc(dayLabel(g.updated))}</p>
+    <h1>${esc(g.title)}</h1>
+    <p class="guide-lede">${esc(g.description)}</p>
+    ${g.toc.length > 2 ? `<nav class="guide-toc" aria-label="Contents">${g.toc.map((t) => `<a href="#guide/${esc(g.slug)}" data-guide-jump="${esc(t.id)}">${esc(t.text)}</a>`).join('')}</nav>` : ''}
+    <div class="guide-body">${g.html}</div>
+    ${others.length ? `<h2 class="home-h2">More guides</h2><div class="guide-grid">${others.map(guideCard).join('')}</div>` : ''}
+  </article>`;
+}
+
+function openGuide(slug) {
+  App.guide = slug || null;
+  const want = slug ? `#guide/${slug}` : '';
+  if ((location.hash || '') !== want) history.replaceState(null, '', want || location.pathname + location.search);
+  if (store.view !== 'guides') setView('guides'); else renderGuides();
+  window.scrollTo(0, 0);
+}
+
 /* ----------------------------------------------------------------- exams page */
 
 /** Every final of the term, by day: searchable, yours marked (and same-time ones of yours flagged). */
@@ -5299,6 +5344,7 @@ function homeBlocks() {
 function renderHome() {
   const host = $('#home-body');
   if (!host || !App.idx) return;
+  if (App.guides === undefined) loadGuides().then(() => { if (store.view === 'home') renderHome(); });
   const idx = App.idx;
   const updated = new Date(idx.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const instructors = new Set(idx.courses.flatMap((c) => c.instructors || [])).size;
@@ -5333,6 +5379,8 @@ function renderHome() {
     </section>
     <h2 class="home-h2">What's in ${esc(idx.name)}</h2>
     <section class="home-stats">${stats.map(([v, k, sub], i) => `<div class="home-stat${i === 1 ? ' hi' : ''}"><b>${esc(v)}</b><span>${esc(k)}</span><small>${esc(sub)}</small></div>`).join('')}</section>
+    ${App.guides && App.guides.length ? `<div class="home-h2row"><h2 class="home-h2">Guides</h2><button type="button" class="btn quiet small" data-go="guides">All guides →</button></div>
+    <section class="guide-grid">${App.guides.slice(0, 3).map(guideCard).join('')}</section>` : ''}
     <h2 class="home-h2">Everything for the term</h2>
     <section class="home-feats">${HOME_FEATURES.map(([view, ic, title, text]) => `<button type="button" class="home-feat" data-go="${view}"${title === 'Optimiser' ? ' data-open="arrange"' : ''}>
       <span class="home-ic">${icon(ic)}</span><b>${esc(title)}</b><span>${esc(text)}</span></button>`).join('')}</section>
@@ -5348,6 +5396,7 @@ function setView(view) {
   $$('.view').forEach((v) => { v.hidden = v.id !== `view-${view}`; });
   document.body.classList.toggle('on-home', view === 'home');
   $$('[data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
+  if (view !== 'guides' && location.hash.startsWith('#guide/')) history.replaceState(null, '', location.pathname + location.search);
   render();
 }
 
@@ -5491,6 +5540,7 @@ function render() {
   $('#source-note').textContent = App.idx.source || '';
   $('#preview-banner').hidden = !App.preview;
   if (store.view === 'home') renderHome();
+  if (store.view === 'guides') renderGuides();
   if (store.view === 'exams' && !(document.activeElement && document.activeElement.id === 'ex-q')) renderExams();
   if (store.view === 'plan') renderPlanner();
   if (store.view === 'today') renderToday();
@@ -5508,6 +5558,8 @@ function render() {
 function parseHash() {
   const share = /^#share\/(\d{6})\/([\d.]*)(?:\/e=(.*))?$/.exec(location.hash || '');
   if (share) return { kind: 'share', term: share[1], crns: share[2].split('.').filter(Boolean), events: decodeShareEvents(share[3]) };
+  const guide = /^#guide\/([a-z0-9-]+)$/.exec(location.hash || '');
+  if (guide) return { kind: 'guide', slug: guide[1] };
   const course = /^#course\/([A-Za-z]+\d+[A-Za-z]*)(?:\/(\d{6}))?$/.exec(location.hash || '');
   if (course) return { kind: 'course', slug: course[1].toUpperCase(), term: course[2] };
   return null;
@@ -5592,7 +5644,7 @@ function shareLink() {
 /* ------------------------------------------------------------------ events */
 
 function bindEvents() {
-  $$('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  $$('[data-view]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.view === 'guides') openGuide(null); else setView(b.dataset.view); }));
 
   $('#term-select').addEventListener('change', (e) => setTerm(e.target.value));
 
@@ -5692,6 +5744,21 @@ function bindEvents() {
   $('#course-list').addEventListener('change', (e) => {
     const sel = e.target.closest('.sec-select');
     if (sel) { store.prefs.hintDone = true; selectSection(sel.dataset.code, sel.dataset.type, sel.value); }
+  });
+
+  // guides: in-app links (#guide/slug) open the reader without leaving the page
+  const onGuideClick = (e) => {
+    const card = e.target.closest('[data-guide]');
+    if (card) { e.preventDefault(); openGuide(card.dataset.guide); return; }
+    if (e.target.closest('[data-guide-back]')) { e.preventDefault(); openGuide(null); return; }
+    const jump = e.target.closest('[data-guide-jump]');
+    if (jump) { e.preventDefault(); const el = document.getElementById(jump.dataset.guideJump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  };
+  $('#guides-body').addEventListener('click', onGuideClick);
+  $('#home-body').addEventListener('click', onGuideClick);
+  window.addEventListener('hashchange', () => {
+    const h = parseHash();
+    if (h && h.kind === 'guide') openGuide(h.slug);
   });
 
   // exams page
@@ -6166,6 +6233,7 @@ async function boot() {
   if (!App.idx) return;
   if (hash?.kind === 'share') startPreview(hash);
   // a first visit opens on the home page (the offline bundle goes straight to the planner)
+  if (hash?.kind === 'guide') { App.guide = hash.slug; setView('guides'); return; }
   setView(hash ? 'timetable' : App.firstVisit && !window.SUMODS_DATA ? 'home' : (store.view || 'timetable'));
   if (hash?.kind === 'course') openCourseBySlug(hash.slug);
 }

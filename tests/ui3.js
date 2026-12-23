@@ -684,6 +684,13 @@ async function plansTest() {
   check('faded class types and the size / corner settings apply', await p.locator('.blk.faded').count() >= 1
     && await p.evaluate(() => document.documentElement.dataset.size === 'compact' && document.documentElement.dataset.radius === 'round'));
   await p.evaluate(() => { store.prefs.fade = []; store.prefs.tableSize = 'normal'; store.prefs.radius = 'normal'; applyTheme(); render(); });
+  // guides: list, reader, deep link, back
+  await p.click('[data-view="guides"]'); await p.waitForTimeout(300);
+  const gCards = await p.locator('#guides-body .guide-card').count();
+  await p.click('#guides-body .guide-card >> nth=0'); await p.waitForTimeout(200);
+  check('the Guides tab lists guides and opens one at #guide/<slug>', gCards >= 3 && await p.locator('.guide h1').count() === 1
+    && (await p.evaluate(() => location.hash)).startsWith('#guide/'), `${gCards}`);
+  await p.click('[data-guide-back]'); await p.waitForTimeout(100);
   await p.click('#brand'); await p.waitForTimeout(200);
   check('the brand opens the home page with stats', !(await p.isHidden('#view-home')) && /Courses/.test(await p.textContent('.home-stats')));
   await p.click('.home-cta [data-go="timetable"]'); await p.waitForTimeout(150);

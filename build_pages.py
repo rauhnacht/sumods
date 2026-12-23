@@ -5,6 +5,7 @@ NUSMods has a page per module.
 
   /courses/                 every course in the term, grouped by subject (crawl hub)
   /courses/EE310/           EE 310: description, sections, times, rooms, CRNs, syllabus links
+  /guides/, /guides/<slug>/  the guides in content/guides (see build_guides.py)
   /sitemap.xml, /robots.txt
 
 Each page is plain HTML — no JavaScript needed to read it — and links into the app at
@@ -21,6 +22,8 @@ import html
 import json
 import re
 from pathlib import Path
+
+import build_guides
 
 ROOT = Path(__file__).resolve().parent
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -209,6 +212,69 @@ def course_page(course: dict, term: str, term_name: str, updated: str, places: l
 """
 
 
+GUIDE_STYLE = """
+  .page { max-width: 760px; margin: 0 auto; padding: 18px max(14px, env(safe-area-inset-left)) 48px; }
+  .crumb { font-size: 12.5px; color: var(--ink-3); }
+  .crumb a { color: inherit; }
+  .page h1 { font-size: clamp(28px, 5vw, 40px); letter-spacing: -.03em; line-height: 1.1; margin: 8px 0 8px; }
+  .lede { font-size: 17px; color: var(--ink-2); margin: 0 0 6px; }
+  .meta { font-size: 13px; color: var(--ink-3); }
+  .guide-list { list-style: none; padding: 0; display: grid; gap: 12px; }
+  .guide-list a { display: block; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; padding: 16px 18px; }
+  .guide-list a:hover { border-color: var(--accent); }
+  .guide-list b { font-size: 17px; display: block; color: var(--ink); }
+  .guide-list span { color: var(--ink-2); font-size: 14px; }
+"""
+
+
+def guide_shell(title: str, desc: str, url: str, depth: str, body: str) -> str:
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{e(title)} — SUMods</title>
+<meta name="description" content="{e(desc)}">
+<link rel="canonical" href="{e(url)}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(desc)}">
+<meta property="og:url" content="{e(url)}">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap">
+<link rel="stylesheet" href="{depth}app.css">
+<style>{GUIDE_STYLE}</style>
+</head>
+<body>
+<main class="page">
+{body}
+  <footer>SUMods — a Sabancı University timetable planner. Not affiliated with Sabancı University.</footer>
+</main>
+</body>
+</html>
+"""
+
+
+def guide_page(g: dict, base: str) -> str:
+    url = f'{base}/guides/{g["slug"]}/' if base else f'/guides/{g["slug"]}/'
+    body = f"""  <p class="crumb"><a href="../../">SUMods</a> → <a href="../">Guides</a></p>
+  <h1>{e(g["title"])}</h1>
+  <p class="lede">{e(g["description"])}</p>
+  <p class="meta">{e(g.get("tag") or "Guide")} · {g["minutes"]} min read · updated {e(g["updated"])}</p>
+  <article class="guide-body">{g["html"]}</article>
+  <div class="detail-links"><a class="btn primary" href="../../#guide/{e(g["slug"])}">Open SUMods</a> <a class="btn" href="../">All guides</a></div>"""
+    return guide_shell(g["title"], g["description"], url, "../../", body)
+
+
+def guides_index(guides: list[dict], base: str) -> str:
+    url = f"{base}/guides/" if base else "/guides/"
+    items = "".join(f'<li><a href="{e(g["slug"])}/"><b>{e(g["title"])}</b><span>{e(g["description"])}</span></a></li>' for g in guides)
+    body = f"""  <p class="crumb"><a href="../">SUMods</a> → Guides</p>
+  <h1>Guides</h1>
+  <p class="lede">Registration, finals, the academic calendar and getting the most out of SUMods — for Sabancı University students.</p>
+  <ul class="guide-list">{items}</ul>"""
+    return guide_shell("Guides for Sabancı students", "Registration, finals, the academic calendar and planning your term at Sabancı University.", url, "../", body)
+
+
 def index_page(courses: list[dict], term: str, term_name: str, updated: str, base: str) -> str:
     by_subject: dict[str, list[dict]] = {}
     for c in courses:
@@ -313,6 +379,16 @@ def main():
 
     (courses_dir / "index.html").write_text(
         index_page(listed, newest["term"], newest["name"], newest["updated"], base), encoding="utf-8")
+
+    guides = build_guides.build()
+    guides_dir = out / "guides"
+    guides_dir.mkdir(parents=True, exist_ok=True)
+    (guides_dir / "index.html").write_text(guides_index(guides, base), encoding="utf-8")
+    urls.append(f"{base}/guides/" if base else "/guides/")
+    for g in guides:
+        (guides_dir / g["slug"]).mkdir(exist_ok=True)
+        (guides_dir / g["slug"] / "index.html").write_text(guide_page(g, base), encoding="utf-8")
+        urls.append(f'{base}/guides/{g["slug"]}/' if base else f'/guides/{g["slug"]}/')
 
     today = dt.date.today().isoformat()
     sitemap = ["<?xml version='1.0' encoding='UTF-8'?>",

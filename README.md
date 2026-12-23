@@ -87,6 +87,11 @@ scraper/seats.py     seat availability per CRN
   when the course has run ("every fall since 2018; Spring '20").
 - **Your own events** — club meetings, a job, the gym: they sit in the timetable, count in
   clash checks and the optimiser, and go into the calendar file and the image.
+- **Guides** — short articles (registration week, finals, this term's dates, how to use each tab)
+  written in Markdown in `content/guides/`. `build_guides.py` turns them into `data/guides.json` for the
+  Guides tab (`#guide/<slug>` links to one) and `build_pages.py` also writes them as static pages at
+  `/guides/` for search engines. To add one, drop a `.md` file with a `title` / `description` /
+  `updated` / `order` / `tag` front-matter block and run `python build_guides.py`.
 - **Grades** — per term, a card for every course in the timetable: paste the Assessment table
   from the course's syllabus, or add components by hand (a course whose SU syllabus page has been
   read — see "Syllabi" below — starts filled in), then type "got / out of" for each
