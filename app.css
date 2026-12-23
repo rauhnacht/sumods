@@ -765,7 +765,7 @@ textarea.paste { width: 100%; min-height: 72px; border: 1px solid var(--rule); b
 
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
-  display: grid; grid-template-columns: repeat(8, 1fr);
+  display: grid; grid-template-columns: repeat(8, minmax(0, 1fr));
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(12px); border-top: 1px solid var(--rule);
   padding-bottom: calc(env(safe-area-inset-bottom, 0px));
@@ -1069,11 +1069,11 @@ body.on-home footer { display: none; }
 .tour-head p { margin: 3px 0 0; color: var(--ink-2); font-size: 14.5px; }
 .tour-nav { display: flex; align-items: center; gap: 8px; flex: none; }
 .tour-count { font-size: 13px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; margin-right: 4px; }
-.tour-btn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.tour-btn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .tour-btn svg { transform: rotate(90deg); }
 .tour-btn.next svg { transform: rotate(-90deg); }
 .tour-btn:hover { border-color: var(--accent); color: var(--accent); }
-.tour-week { background: var(--bg); border-radius: 14px; padding: 10px 10px 12px; }
+.tour-week { background: var(--paper); border-radius: 14px; padding: 10px 10px 12px; }
 .tour-days { display: grid; grid-template-columns: repeat(5, 1fr); margin-left: 46px; font-size: 12.5px; font-weight: 700; color: var(--ink-2); padding: 2px 0 8px; }
 .tour-days span { padding-left: 6px; }
 .tour-body { display: grid; grid-template-columns: 46px 1fr; height: clamp(230px, 34vw, 330px); }
@@ -1110,3 +1110,42 @@ body.on-home footer { display: none; }
   .tour-blk b { font-size: 9.5px; }
   .tour-days { margin-left: 38px; } .tour-body { grid-template-columns: 38px 1fr; } .tour-hours { font-size: 10px; }
 }
+
+/* ------------------------------------------------ timetable: the softer look
+   The plot sits on a tinted panel with dashed hour lines; blocks are tinted cards with a
+   coloured edge, a little air between them, and lift on hover. Same look as the home tour. */
+
+.tt-h .tt-track, .tt-vcol { background-color: color-mix(in srgb, var(--paper) 70%, var(--surface)); }
+.tt-track { border-top: 0; margin-bottom: 4px; border-radius: 10px;
+  background-image: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--rule) 90%, transparent) 0 4px, transparent 4px 8px);
+  background-size: calc(100% / var(--hours)) 100%; background-repeat: repeat-x;
+  background-position: 0 0; }
+.tt-track { background-image: linear-gradient(to right, color-mix(in srgb, var(--rule) 55%, transparent) 1px, transparent 1px); }
+.tt-row:last-child .tt-track { border-bottom: 0; }
+.tt-dlabel { font-size: 12.5px; font-weight: 700; color: var(--ink); padding: 8px 0 0 2px; }
+.tt-tick { font-weight: 600; }
+
+.tt-vbody { margin-top: 6px; column-gap: 4px; }
+.tt-vhead { column-gap: 4px; }
+.tt-vname { font-size: 12.5px; font-weight: 700; color: var(--ink); text-align: left; padding: 2px 6px 8px; }
+.tt-vname.today, .tt-dlabel.today { color: var(--accent); }
+.tt-vaxis { border-right: 0; }
+.tt-vaxis span { font-weight: 600; right: 8px; }
+.tt-vcol { border-right: 0; border-radius: 10px;
+  background-image: linear-gradient(to bottom, color-mix(in srgb, var(--rule) 55%, transparent) 1px, transparent 1px); }
+
+.blk { box-shadow: inset 3px 0 0 var(--fg); padding-left: 9px; transition: transform .12s ease, box-shadow .12s ease;
+  background: color-mix(in srgb, var(--bg) 88%, var(--fg) 12%); }
+:root[data-theme="dark"] .blk { background: color-mix(in srgb, var(--bg) 80%, var(--fg) 20%); }
+.blk:hover { transform: translateY(-1px); box-shadow: inset 3px 0 0 var(--fg), 0 6px 14px -6px color-mix(in srgb, var(--fg) 55%, transparent); z-index: 2; }
+.blk.sub { background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
+.blk.clash, .blk.clash:hover { box-shadow: inset 3px 0 0 var(--clash), inset 0 0 0 2px var(--clash); }
+.blk.active, .blk.active:hover { box-shadow: inset 3px 0 0 var(--fg), 0 0 0 2px var(--accent); }
+.blk.ghost, .blk.ghost:hover { box-shadow: none; transform: none; }
+.blk .b-type { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.now-line { height: 2px; border-radius: 2px; }
+.tt-v .now-line::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--clash); }
+@media (prefers-reduced-motion: reduce) { .blk { transition: none; } .blk:hover { transform: none; } }
+
+.tabbar button { overflow: hidden; white-space: nowrap; text-overflow: clip; }
+@media (max-width: 400px) { .tabbar button { font-size: 9px; letter-spacing: -.02em; } }

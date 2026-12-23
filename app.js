@@ -1016,7 +1016,7 @@ function renderGrid(host, blocks, opts = {}) {
     }
     html.push('</div>');
   } else {
-    const ppm = (width < 520 ? 0.92 : 0.86) * ({ compact: 0.8, large: 1.2 }[store.prefs.tableSize] || 1);
+    const ppm = (width < 520 ? 0.92 : width >= 760 ? 1 : 0.9) * ({ compact: 0.8, large: 1.2 }[store.prefs.tableSize] || 1);
     html.push(`<div class="tt tt-v" style="--days:${days.length};--mins:${span};--ppm:${ppm}">`);
     html.push('<div class="tt-vhead"><div></div>');
     days.forEach((d) => html.push(`<div class="tt-vname${d === now.day && opts.nowLine ? ' today' : ''}">${DAYS[d]}</div>`));
