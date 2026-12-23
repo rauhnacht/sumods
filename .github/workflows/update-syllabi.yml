@@ -7,9 +7,10 @@ name: Update syllabi
 # Only the Assessment table and the rules / notes read from the policies are kept
 # (data/<term>-syllabi.json); the pages and their attachments are not stored.
 
+# Runs only on the dates listed in .github/syllabi-dates.txt (checked every night), or by hand.
 on:
   schedule:
-    - cron: "17 2 * * 1"   # Mondays — syllabi are filled in around the start of term
+    - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       term:
@@ -31,7 +32,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  when:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.date.outputs.go }}
+      term: ${{ steps.date.outputs.term }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - id: date
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          today=$(TZ=Europe/Istanbul date +%F)
+          line=$(grep -E "^$today( |$)" .github/syllabi-dates.txt | head -1 || true)
+          if [ -n "$line" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "term=$(echo "$line" | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "today $today: ${line:-not a syllabi date}"
+
   syllabi:
+    needs: when
+    if: ${{ needs.when.outputs.go == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -51,8 +78,9 @@ jobs:
       - name: Which terms
         id: terms
         run: |
-          if [ -n "${{ inputs.term }}" ]; then
-            echo "args=--term ${{ inputs.term }}" >> "$GITHUB_OUTPUT"
+          term="${{ inputs.term || needs.when.outputs.term }}"
+          if [ -n "$term" ]; then
+            echo "args=--term $term" >> "$GITHUB_OUTPUT"
           else
             python - <<'PY' >> "$GITHUB_OUTPUT"
           import json, sys
@@ -75,7 +103,7 @@ jobs:
           SU_SYL_PASS: ${{ secrets.SU_SYL_PASS }}
         run: |
           node scraper/node/syllabi.js ${{ steps.terms.outputs.args }} --budget 55 --delay 1.2 \
-            ${{ inputs.refresh && '--refresh' || '' }} \
+            ${{ (inputs.refresh || github.event_name == 'schedule') && '--refresh' || '' }} \
             ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }}
 
       - name: Commit syllabi

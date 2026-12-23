@@ -107,7 +107,7 @@ scraper/seats.py     seat availability per CRN
   Each rule shows where you stand (absences left, the average so far) and can be edited, removed or
   added by hand. Other sentences worth knowing (no make-ups, missing an exam means F…) are listed as
   notes. Syllabi are written freely, so the card asks you to check what was read against the file.
-- **Syllabi** — `scraper/node/syllabi.js` (workflow "Update syllabi", Mondays and on demand) signs in
+- **Syllabi** — `scraper/node/syllabi.js` (workflow "Update syllabi", on the dates in `.github/syllabi-dates.txt` — the start of each term — or by hand) signs in
   to the SU syllabus pages with the account the university issued for SUMods (repo secrets
   `SU_SYL_USER`, `SU_SYL_PASS`; Microsoft sign-in, no second factor) and reads each lecture section's
   page one at a time. It keeps only the Assessment table and the rules / notes the syllabus reader

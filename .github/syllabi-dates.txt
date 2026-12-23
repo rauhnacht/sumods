@@ -1,0 +1,8 @@
+# When "Update syllabi" reads the SU syllabus pages: one date a line (YYYY-MM-DD, Istanbul time),
+# optionally followed by the term code. Without a term it reads the term in session and any newer
+# one listed. Each dated run re-reads every section, so changes instructors made since are picked up.
+# Between these dates nothing runs (the workflow can still be started by hand from the Actions tab).
+#
+# Spring 2026-2027: first week of classes, then after add/drop
+2027-02-16
+2027-03-01

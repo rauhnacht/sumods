@@ -31,7 +31,7 @@ jobs:
       - id: decide
         run: |
           go=true
-          if [ "${{ github.event_name }}" = "workflow_run" ] && [ "${{ github.event.workflow_run.name }}" = "Update seats" ] \
+          if [ "${{ github.event_name }}" = "workflow_run" ] && { [ "${{ github.event.workflow_run.name }}" = "Update seats" ] || [ "${{ github.event.workflow_run.name }}" = "Update syllabi" ]; } \
              && [ "$(git rev-parse HEAD)" = "${{ github.event.workflow_run.head_sha }}" ]; then
             go=false
           fi
