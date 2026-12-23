@@ -648,6 +648,37 @@ async function suSyllabiTest() {
   return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
 }
 
+/* Several plans a term, the toolbar, class-type tags and the home page. */
+async function plansTest() {
+  const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${x ? ' — ' + x : ''}`);
+  const b = await chromium.launch(launchOptions());
+  const p = await (await b.newContext({ viewport: { width: 1300, height: 900 } })).newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + path.resolve(root, 'dist/sumods.html')); await p.waitForSelector('#grid .tt');
+  await p.evaluate(async () => { await setTerm('202601'); addCourse('CS 201'); addCourse('EE 321'); setView('timetable'); });
+  await p.waitForTimeout(300);
+  check('toolbar buttons sit above the grid', await p.locator('.tt-toolbar #act-crn').count() === 1 && await p.locator('.tt-toolbar #act-arrange').count() === 1);
+  check('blocks carry LEC / REC / LAB tags', await p.locator('.blk .b-type', { hasText: 'LAB' }).count() >= 1 && await p.locator('.blk .b-type', { hasText: 'LEC' }).count() >= 1);
+  check('the legend lists the kinds on the grid', /LAB · Lab/.test(await p.textContent('#tt-legend')));
+  await p.click('#plan-btn'); await p.click('[data-plan-act="copy"]'); await p.waitForTimeout(150);
+  await p.evaluate(() => removeCourse('EE 321'));
+  const two = await p.evaluate(() => ({ n: planMeta().list.length, cur: tt().order.join(','), other: Object.values(planMeta().saved)[0].order.join(',') }));
+  check('duplicating a plan, then changing it, leaves the original alone', two.n === 2 && two.cur === 'CS 201' && two.other === 'CS 201,EE 321', JSON.stringify(two));
+  await p.click('#plan-btn'); await p.fill('.plan-rename', 'Without EE'); await p.keyboard.press('Enter');
+  check('a plan can be renamed in the menu', (await p.textContent('#plan-btn')).includes('Without EE'));
+  await p.click('#plan-btn'); await p.click('.plan-item[data-plan]'); await p.waitForTimeout(150);
+  check('switching back brings the first plan', await p.evaluate(() => tt().order.join(',')) === 'CS 201,EE 321' && await p.locator('.blk', { hasText: 'EE 321' }).count() > 0);
+  await p.click('#plan-btn'); await p.click('[data-plan-act="delete"]'); await p.waitForTimeout(150);
+  check('deleting a plan keeps the other one', await p.evaluate(() => planMeta().list.map((x) => x.name).join(',')) === 'Without EE' && await p.evaluate(() => tt().order.join(',')) === 'CS 201');
+  await p.click('#brand'); await p.waitForTimeout(200);
+  check('the brand opens the home page with stats', !(await p.isHidden('#view-home')) && /Courses/.test(await p.textContent('.home-stats')));
+  await p.click('.home-cta [data-go="timetable"]'); await p.waitForTimeout(150);
+  check('"Open my timetable" goes to the planner', await p.evaluate(() => store.view) === 'timetable');
+  console.log(log.join('\n')); console.log('errors:', errs.length ? errs : 'none');
+  await b.close();
+  return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
+}
+
 async function syllabusTest() {
   const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${x ? ' — ' + x : ''}`);
   const b = await chromium.launch(launchOptions());
@@ -698,6 +729,7 @@ async function syllabusTest() {
     failed += await gradesTest();
     failed += await syllabusTest();
     failed += await suSyllabiTest();
+    failed += await plansTest();
   } finally {
     teardown();
   }

@@ -113,6 +113,7 @@ function loadStore() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object') Object.assign(store, saved, { prefs: { ...store.prefs, ...saved.prefs } });
+    else App.firstVisit = true;
   } catch { /* first visit, or storage blocked */ }
 }
 
@@ -867,7 +868,7 @@ function planBlocks({ includeHidden = false } = {}) {
         blocks.push({
           id: `s:${sec.crn}:${i}`, kind: 'sel', day: m.day, start: m.start, end: m.end,
           color: e.color, code: comp.code, group: sec.group, where: m.place,
-          crn: sec.crn, courseCode: code, type: comp.type, sec,
+          crn: sec.crn, courseCode: code, type: comp.type, sec, kind2: comp.label,
         });
       });
     }
@@ -954,16 +955,22 @@ function laneLayout(blocks, clustered) {
   return result;
 }
 
+/** Short tags for a section's kind, as on the blocks and in the legend. */
+const TYPE_TAG = { Lecture: 'LEC', Recitation: 'REC', Lab: 'LAB', Discussion: 'DIS', Seminar: 'SEM', Studio: 'STU', Project: 'PRJ', Workshop: 'WSH' };
+const typeTag = (label) => (label ? TYPE_TAG[label] || label.slice(0, 3).toUpperCase() : '');
+
 function blockBody(b, size) {
   const part = b.kind === 'custom' ? '' : b.type ? 'sub' : 'lec';   // lecture vs recitation/lab shade
-  const cls = ['blk', `c${b.color}`, part, b.cls || ''].concat(size).filter(Boolean).join(' ');
+  const lab = b.kind !== 'custom' && /^lab/i.test(b.kind2 || '') ? 'lab' : '';
+  const cls = ['blk', `c${b.color}`, part, lab, b.cls || ''].concat(size).filter(Boolean).join(' ');
   const p = store.prefs;
+  const tag = p.showType !== false && b.kind2 && b.kind !== 'ghost' ? `<span class="b-type">${esc(typeTag(b.kind2))}</span>` : '';
   const group = p.showGroup !== false && b.group && b.group !== '0' ? `<span class="b-grp">${esc(b.group)}</span>` : '';
   const where = p.showRoom !== false && b.where ? `<span class="b-where">${esc(b.where)}</span>` : '';
   const people = b.sec && b.sec.people ? b.sec.people : [];
   const who = p.showInstructor && people.length ? `<span class="b-where">${esc(people[0])}</span>` : '';
   const label = `${b.code} ${b.group}, ${DAYS_FULL[b.day]} ${hhmm(b.start)} to ${hhmm(b.end)}${b.where ? `, ${b.where}` : ''}`;
-  return { cls, inner: `<span class="b-code">${esc(b.code)}</span>${group}${where}${who}`, label };
+  return { cls, inner: `${tag}<span class="b-code">${esc(b.code)}</span>${group}${where}${who}`, label: `${b.kind2 ? `${b.kind2}: ` : ''}${label}` };
 }
 
 function renderGrid(host, blocks, opts = {}) {
@@ -1026,6 +1033,7 @@ function renderGrid(host, blocks, opts = {}) {
         if (h < 46) size.push('short');
         if (h < 30 || colPx < 52) size.push('tiny');
         else if (colPx < 78) size.push('short');
+        if (colPx < 100) size.push('narrow');          // no room for the LEC / REC tag beside the code
         const { cls, inner, label } = blockBody(b, size);
         html.push(`<button type="button" class="${cls}" data-block="${esc(b.id)}" aria-label="${esc(label)}"
           style="top:${(b.start - startMin) * ppm}px;height:${Math.max(16, h - 3)}px;
@@ -1134,6 +1142,7 @@ function renderTimetable() {
     ? `<span>No fixed meeting time:</span>${tba.map((s) => `<span class="tba-item">${esc(s.component.code)} ${esc(s.group)}</span>`).join('')}`
     : '';
 
+  renderLegend(blocks);
   renderSummary(pairs);
   renderRegDays();
   renderFinals();
@@ -1389,6 +1398,20 @@ function renderFinals() {
     </div>`).join('')}${clashes.size ? '<p class="course-note clash">Two finals overlap — talk to Student Resources.</p>' : ''}`;
 }
 
+/** Under the grid: which kinds of class are on it, so the lighter and striped blocks read at a glance. */
+function renderLegend(blocks) {
+  const host = $('#tt-legend');
+  if (!host) return;
+  const kinds = new Map();
+  blocks.forEach((b) => {
+    if (b.kind === 'custom') kinds.set('Your events', 'custom');
+    else if (b.kind2) kinds.set(b.kind2, !b.type ? 'lec' : /^lab/i.test(b.kind2) ? 'lab' : 'sub');
+  });
+  host.innerHTML = kinds.size > 1 || [...kinds.values()].some((v) => v !== 'lec')
+    ? [...kinds.entries()].map(([label, cls]) => `<span><i class="lg-sw ${cls}"></i>${esc(cls === 'custom' ? label : `${typeTag(label)} · ${label}`)}</span>`).join('')
+    : '';
+}
+
 function renderSummary(pairs) {
   const codes = tt().order.filter((c) => !tt().courses[c].hidden && App.idx.byCode.has(c));
   const courses = codes.map((c) => App.idx.byCode.get(c));
@@ -1419,16 +1442,112 @@ function renderSummary(pairs) {
   $('#summary').innerHTML = stats.join('');
 
   const canShare = location.protocol === 'http:' || location.protocol === 'https:';
-  $('#actions').innerHTML = codes.length || customEvents().length ? [
-    '<button class="btn primary" id="act-crn" type="button">CRNs for registration</button>',
-    '<button class="btn" id="act-arrange" type="button">Optimiser</button>',
-    '<button class="btn" id="act-finder" type="button">Course finder</button>',
-    '<button class="btn" id="act-export" type="button">Add to calendar</button>',
-    '<button class="btn" id="act-image" type="button">Save as image</button>',
-    '<button class="btn" id="act-event" type="button">+ Event</button>',
-    canShare ? '<button class="btn" id="act-share" type="button">Copy share link</button>' : '',
-    '<button class="btn quiet" id="act-clear" type="button">Clear</button>',
-  ].filter(Boolean).join('') : '<button class="btn" id="act-crn" type="button">Paste CRNs</button><button class="btn" id="act-event" type="button">+ Event</button>';
+  const tool = (id, ic, label, extra = '') => `<button class="tool-btn${extra}" id="${id}" type="button" title="${esc(label)}" aria-label="${esc(label)}">${icon(ic)}<span class="tool-label">${esc(label)}</span></button>`;
+  const any = codes.length || customEvents().length;
+  $('#actions').innerHTML = [
+    any ? `<button class="btn primary small" id="act-crn" type="button">${icon('list')}<span>CRNs</span></button>`
+      : `<button class="btn small" id="act-crn" type="button">${icon('list')}<span>Paste CRNs</span></button>`,
+    '<span class="tool-sep"></span>',
+    any ? tool('act-arrange', 'wand', 'Optimiser') : '',
+    tool('act-finder', 'search', 'Course finder'),
+    tool('act-event', 'plus', 'Add an event'),
+    any ? '<span class="tool-sep"></span>' : '',
+    any ? tool('act-export', 'calendar', 'Add to calendar') : '',
+    any ? tool('act-image', 'image', 'Save as image') : '',
+    any && canShare ? tool('act-share', 'link', 'Copy share link') : '',
+    any ? tool('act-clear', 'trash', 'Clear this plan', ' danger') : '',
+  ].filter(Boolean).join('');
+  renderPlanPick();
+}
+
+/* ------------------------------------------------------------- plans (several timetables a term) */
+/*
+ * The plan in use always lives in store.tts[term], so everything else reads it as before; the others
+ * wait in store.plans[term].saved until picked.
+ */
+function planMeta(term = store.term) {
+  if (!store.plans) store.plans = {};
+  if (!store.plans[term]) store.plans[term] = { active: 'p1', list: [{ id: 'p1', name: 'Plan 1' }], saved: {} };
+  const m = store.plans[term];
+  if (!m.list.some((p) => p.id === m.active)) m.list.unshift({ id: m.active, name: 'Plan 1' });
+  return m;
+}
+
+const emptyTT = () => ({ order: [], courses: {} });
+
+function switchPlan(id) {
+  const m = planMeta();
+  if (id === m.active || !m.list.some((p) => p.id === id)) return;
+  m.saved[m.active] = tt();
+  store.tts[store.term] = m.saved[id] || emptyTT();
+  delete m.saved[id];
+  m.active = id;
+  App.swap = null;
+  App.undo = [];
+  validateSelections();
+  save();
+  render();
+}
+
+function newPlan(copy) {
+  const m = planMeta();
+  let n = m.list.length + 1;
+  while (m.list.some((p) => p.name === `Plan ${n}`)) n += 1;
+  const id = `p${Date.now().toString(36)}`;
+  const current = m.list.find((p) => p.id === m.active);
+  m.list.push({ id, name: copy ? `${current ? current.name : 'Plan'} copy` : `Plan ${n}` });
+  m.saved[id] = copy ? JSON.parse(JSON.stringify(tt())) : emptyTT();
+  switchPlan(id);
+  toast(copy ? 'Plan duplicated — changes here leave the original alone' : 'New plan — the others are in the plan menu');
+}
+
+function deletePlan(id) {
+  const m = planMeta();
+  if (m.list.length < 2) return;
+  const gone = m.list.find((p) => p.id === id);
+  const at = m.list.indexOf(gone);
+  if (id === m.active) switchPlan(m.list[at === 0 ? 1 : at - 1].id);
+  const kept = m.saved[id];
+  m.list = m.list.filter((p) => p.id !== id);
+  delete m.saved[id];
+  save();
+  render();
+  toast(`Deleted ${gone.name}`, { action: 'Undo', onAction: () => { m.list.splice(at, 0, gone); m.saved[id] = kept; save(); render(); } });
+}
+
+function renderPlanPick() {
+  const host = $('#plan-pick');
+  if (!host) return;
+  if (App.preview) { host.innerHTML = '<span class="plan-name">Shared timetable</span>'; return; }
+  const m = planMeta();
+  const cur = m.list.find((p) => p.id === m.active);
+  const open = !!App.planMenu;
+  const count = (p) => { const t = p.id === m.active ? tt() : m.saved[p.id]; return t ? t.order.length : 0; };
+  host.innerHTML = `<button type="button" class="plan-btn" id="plan-btn" aria-haspopup="true" aria-expanded="${open}">
+      <span class="plan-name">${esc(cur.name)}</span>${m.list.length > 1 ? `<span class="plan-n">${m.list.length}</span>` : ''}${icon('chevron')}</button>
+    ${open ? `<div class="plan-menu" role="menu">
+      ${m.list.map((p) => (p.id === m.active
+    ? `<div class="plan-item on">${icon('check')}<input class="plan-rename" value="${esc(p.name)}" aria-label="Plan name" maxlength="40"><span class="plan-count">${count(p)}</span></div>`
+    : `<button type="button" class="plan-item" role="menuitem" data-plan="${esc(p.id)}"><span class="plan-tick"></span><span class="plan-label">${esc(p.name)}</span><span class="plan-count">${count(p)}</span></button>`)).join('')}
+      <div class="plan-sep"></div>
+      <button type="button" class="plan-item" role="menuitem" data-plan-act="new">${icon('plus')}<span class="plan-label">New empty plan</span></button>
+      <button type="button" class="plan-item" role="menuitem" data-plan-act="copy">${icon('copy')}<span class="plan-label">Duplicate this plan</span></button>
+      ${m.list.length > 1 ? `<button type="button" class="plan-item danger" role="menuitem" data-plan-act="delete">${icon('trash')}<span class="plan-label">Delete this plan</span></button>` : ''}
+    </div>` : ''}`;
+}
+
+function onPlanPick(e) {
+  const m = planMeta();
+  if (e.target.closest('#plan-btn')) { App.planMenu = !App.planMenu; renderPlanPick(); return; }
+  const item = e.target.closest('[data-plan]');
+  const act = e.target.closest('[data-plan-act]');
+  if (!item && !act) return;
+  App.planMenu = false;
+  if (item) switchPlan(item.dataset.plan);
+  else if (act.dataset.planAct === 'new') newPlan(false);
+  else if (act.dataset.planAct === 'copy') newPlan(true);
+  else if (act.dataset.planAct === 'delete') deletePlan(m.active);
+  renderPlanPick();
 }
 
 function sectionOptionLabel(sec) {
@@ -1554,6 +1673,16 @@ function icon(name) {
     door: '<path d="M4 2.5h8v11H4zM9.6 8.2v.1"/>',
     close: '<path d="M4 4l8 8M12 4l-8 8"/>',
     info: '<circle cx="8" cy="8" r="6.3"/><path d="M8 7.2v4M8 4.9v.1"/>',
+    list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4v.1M2.5 8v.1M2.5 12v.1"/>',
+    wand: '<path d="M2.5 13.5l7-7M9 3l.5 1.5L11 5l-1.5.5L9 7l-.5-1.5L7 5l1.5-.5zM12.5 8.5l.3.9.9.3-.9.3-.3.9-.3-.9-.9-.3.9-.3z"/>',
+    calendar: '<rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/>',
+    image: '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.5"/><circle cx="5.6" cy="6.3" r="1.2"/><path d="M14 10.5l-3.3-3.3L4 13.2"/>',
+    plus: '<path d="M8 3v10M3 8h10"/>',
+    link: '<path d="M6.8 9.2a2.6 2.6 0 003.7 0l2.3-2.3a2.6 2.6 0 00-3.7-3.7l-.8.8"/><path d="M9.2 6.8a2.6 2.6 0 00-3.7 0L3.2 9.1a2.6 2.6 0 003.7 3.7l.8-.8"/>',
+    copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M11 5V3.8A1.3 1.3 0 009.7 2.5H3.8a1.3 1.3 0 00-1.3 1.3v5.9A1.3 1.3 0 003.8 11H5"/>',
+    chevron: '<path d="M4 6l4 4 4-4"/>',
+    check: '<path d="M3 8.5l3 3 7-7"/>',
+    edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
   };
   return `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ''}</svg>`;
@@ -4883,6 +5012,7 @@ const SETTINGS_TOGGLES = [
   ['showRoom', 'Room', true],
   ['showInstructor', 'Instructor', false],
   ['nowLine', 'Red "now" line on today', true],
+  ['showType', 'Class type (LEC, REC, LAB…)', true],
 ];
 
 function seg(name, options, value) {
@@ -5048,11 +5178,92 @@ function applyTheme() {
   }
 }
 
+/* ------------------------------------------------------------------ home page */
+
+const HOME_SAMPLE = ['MATH 101', 'NS 101', 'SPS 101', 'HIST 191', 'AL 102', 'TLL 101'];
+
+const HOME_FEATURES = [
+  ['timetable', 'grid', 'Timetable', 'Add courses, swap sections in a tap, see clashes as they happen — then copy the CRNs for registration.'],
+  ['timetable', 'wand', 'Optimiser', 'Pick the days you want free and how early you start; it finds the section mix that fits.'],
+  ['today', 'calendar', 'Today', 'Where to be next, with the academic calendar\'s holidays and make-up days — and attendance, one tap a class.'],
+  ['plan', 'book', 'Degree plan', 'Your terms in order, credits and requirements ticked off, and what the next course opens up.'],
+  ['grades', 'list', 'Grades', 'Each course\'s grading table from its syllabus: type your marks, see your average and what the final needs.'],
+  ['rooms', 'door', 'Rooms', 'Which classrooms are free right now, and what\'s on in any room this week.'],
+];
+
+/** Blocks for the home page's timetable: yours if you have one, else a typical first-year week. */
+function homeBlocks() {
+  const mine = planBlocks();
+  if (mine.length) return { blocks: mine, mine: true };
+  const blocks = [];
+  HOME_SAMPLE.filter((c) => App.idx.byCode.has(c)).forEach((code, ci) => {
+    const course = App.idx.byCode.get(code);
+    let lecture = null;
+    for (const comp of course.components) {
+      // the first section that fits the week so far: a sample week without clashes
+      const options = comp.type ? compatibleSections(course, comp, lecture) : comp.sections;
+      const sec = options.find((x) => x.meetings.length && x.meetings.every((m) => !blocks.some((o) => o.day === m.day && overlapMinutes(o, m) > 0)));
+      if (!sec) continue;
+      if (!comp.type) lecture = sec;
+      sec.meetings.forEach((m, i) => blocks.push({ id: `h:${sec.crn}:${i}`, kind: 'sel', day: m.day, start: m.start, end: m.end,
+        color: ci % 8, code: comp.code, group: sec.group, where: m.place, crn: sec.crn, courseCode: code, type: comp.type, sec, kind2: comp.label }));
+      if (comp.type) break;
+    }
+  });
+  return { blocks, mine: false };
+}
+
+function renderHome() {
+  const host = $('#home-body');
+  if (!host || !App.idx) return;
+  const idx = App.idx;
+  const updated = new Date(idx.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const instructors = new Set(idx.courses.flatMap((c) => c.instructors || [])).size;
+  const exams = App.exams && App.exams.list ? App.exams.list.length : 0;
+  const syl = App.syllabi && App.syllabi.courses ? Object.keys(App.syllabi.courses).length : 0;
+  const stats = [
+    [idx.courses.length.toLocaleString('en-GB'), 'Courses', `offered in ${idx.name}`],
+    [idx.byCrn.size.toLocaleString('en-GB'), 'Sections', 'lectures, recitations and labs to pick from'],
+    [idx.subjects.size.toLocaleString('en-GB'), 'Subjects', `taught by ${instructors.toLocaleString('en-GB')} instructors`],
+    syl ? [syl.toLocaleString('en-GB'), 'Grading tables', 'read from the syllabi, ready in Grades']
+      : exams ? [exams.toLocaleString('en-GB'), 'Finals', 'dates and classrooms published'] : null,
+  ].filter(Boolean);
+  const { mine } = homeBlocks();
+  const n = tt().order.length;
+  host.innerHTML = `
+    <section class="home-hero">
+      <div class="home-copy">
+        <button type="button" class="home-pill" data-go="timetable"><i class="dot"></i>Now live: ${esc(idx.name)} · updated ${esc(updated)}${icon('chevron')}</button>
+        <h1>Your Sabancı term,<br><span>planned in minutes.</span></h1>
+        <p class="home-lead">Build a clash-free timetable from the live BannerWeb schedule, compare plans side by side, and keep your grades, attendance and degree plan in one place.</p>
+        <div class="home-cta">
+          <button type="button" class="btn primary big" data-go="timetable" data-focus="search">${mine ? `Open my timetable` : 'Build my timetable'}</button>
+          <button type="button" class="btn big" data-go="courses">Browse courses</button>
+        </div>
+        <p class="home-fine">No sign-in. Everything you add stays in this browser.</p>
+      </div>
+      <div class="home-preview card">
+        <div class="home-preview-head"><b>${mine ? esc(planMeta().list.find((p) => p.id === planMeta().active).name) : 'A first-year week'}</b>
+          <span class="gr-muted">${mine ? `${n} course${n === 1 ? '' : 's'} · ${esc(idx.name)}` : 'MATH 101, NS 101, SPS 101…'}</span></div>
+        <div id="home-grid"></div>
+      </div>
+    </section>
+    <h2 class="home-h2">What's in ${esc(idx.name)}</h2>
+    <section class="home-stats">${stats.map(([v, k, sub], i) => `<div class="home-stat${i === 1 ? ' hi' : ''}"><b>${esc(v)}</b><span>${esc(k)}</span><small>${esc(sub)}</small></div>`).join('')}</section>
+    <h2 class="home-h2">Everything for the term</h2>
+    <section class="home-feats">${HOME_FEATURES.map(([view, ic, title, text]) => `<button type="button" class="home-feat" data-go="${view}"${title === 'Optimiser' ? ' data-open="arrange"' : ''}>
+      <span class="home-ic">${icon(ic)}</span><b>${esc(title)}</b><span>${esc(text)}</span></button>`).join('')}</section>
+    <p class="home-foot">Course data from Sabancı University's public BannerWeb pages · not affiliated with Sabancı University</p>`;
+  const grid = $('#home-grid');
+  renderGrid(grid, homeBlocks().blocks, { orientation: 'v' });
+}
+
 function setView(view) {
   store.view = view;
   save();
   if (view === 'plan') ensureUnion().then(() => { if (store.view === 'plan') renderPlanner(); });
   $$('.view').forEach((v) => { v.hidden = v.id !== `view-${view}`; });
+  document.body.classList.toggle('on-home', view === 'home');
   $$('[data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
   render();
 }
@@ -5196,6 +5407,7 @@ function render() {
   $('#term-note').textContent = `Updated ${new Date(App.idx.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
   $('#source-note').textContent = App.idx.source || '';
   $('#preview-banner').hidden = !App.preview;
+  if (store.view === 'home') renderHome();
   if (store.view === 'plan') renderPlanner();
   if (store.view === 'today') renderToday();
   if (store.view === 'timetable') renderTimetable();
@@ -5270,9 +5482,18 @@ function endPreview(keep) {
     const wantEvents = !$('#preview-events-cb') || $('#preview-events-cb').checked;
     if (!wantEvents) delete preview.tt.custom;
     else if (preview.tt.custom) preview.tt.custom = preview.tt.custom.map((ev, i) => ({ ...ev, id: `e${Date.now().toString(36)}${i}` }));
-    store.tts[preview.term] = preview.tt;
+    const m = planMeta(preview.term);
+    const id = `p${Date.now().toString(36)}`;
+    m.list.push({ id, name: 'Shared plan' });
+    if (preview.term === store.term) {            // yours stays as it was, in the plan menu
+      m.saved[m.active] = store.tts[preview.term] || emptyTT();
+      store.tts[preview.term] = preview.tt;
+      m.active = id;
+    } else {
+      m.saved[id] = preview.tt;
+    }
     save();
-    toast('Shared timetable saved');
+    toast('Shared timetable saved as a new plan — your own is in the plan menu');
   }
   render();
 }
@@ -5389,6 +5610,37 @@ function bindEvents() {
     if (sel) { store.prefs.hintDone = true; selectSection(sel.dataset.code, sel.dataset.type, sel.value); }
   });
 
+  // home
+  const goHome = () => { setView('home'); window.scrollTo(0, 0); };
+  $('#brand').addEventListener('click', goHome);
+  $('#brand').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); } });
+  $('#home-body').addEventListener('click', (e) => {
+    const go = e.target.closest('[data-go]');
+    if (!go) return;
+    setView(go.dataset.go);
+    window.scrollTo(0, 0);
+    if (go.dataset.focus === 'search') setTimeout(() => $('#search').focus(), 50);
+    if (go.dataset.open === 'arrange') $('#dlg-arrange').showModal();
+  });
+
+  // plans
+  $('#plan-pick').addEventListener('click', onPlanPick);
+  $('#plan-pick').addEventListener('input', (e) => {
+    if (!e.target.classList.contains('plan-rename')) return;
+    const m = planMeta();
+    const cur = m.list.find((p) => p.id === m.active);
+    cur.name = e.target.value.trim() || 'Plan';
+    $('#plan-btn .plan-name').textContent = cur.name;
+    save();
+  });
+  $('#plan-pick').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') { App.planMenu = false; renderPlanPick(); $('#plan-btn').focus(); }
+  });
+  document.addEventListener('click', (e) => {
+    // a click inside the menu re-renders it, so its target may already be detached: that's not "outside"
+    if (App.planMenu && e.target.isConnected && !e.target.closest('#plan-pick')) { App.planMenu = false; renderPlanPick(); }
+  });
+
   // actions
   $('#actions').addEventListener('click', async (e) => {
     const id = e.target.closest('button')?.id;
@@ -5403,7 +5655,7 @@ function bindEvents() {
       store.tts[store.term] = { order: [], courses: {} };
       App.swap = null;
       save(); render();
-      toast('Timetable cleared', { action: 'Undo', onAction: undo });
+      toast('Plan cleared', { action: 'Undo', onAction: undo });
     }
     if (id === 'act-share') {
       const link = shareLink();
@@ -5783,7 +6035,8 @@ async function boot() {
   await setTerm(term, { silent: true });
   if (!App.idx) return;
   if (hash?.kind === 'share') startPreview(hash);
-  setView(hash ? 'timetable' : (store.view || 'timetable'));
+  // a first visit opens on the home page (the offline bundle goes straight to the planner)
+  setView(hash ? 'timetable' : App.firstVisit && !window.SUMODS_DATA ? 'home' : (store.view || 'timetable'));
   if (hash?.kind === 'course') openCourseBySlug(hash.slug);
 }
 

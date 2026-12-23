@@ -17,7 +17,7 @@
 <body>
 
 <header class="topbar">
-  <div class="brand">
+  <div class="brand" id="brand" role="link" tabindex="0" title="SUMods home">
     <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
       <rect x="1" y="2" width="8.4" height="6" rx="2" fill="#fff" opacity=".95"></rect>
       <rect x="11.6" y="2" width="9.4" height="10.6" rx="2" fill="#fff" opacity=".7"></rect>
@@ -50,6 +50,11 @@
     <button class="btn primary" id="preview-keep" type="button">Save as mine</button>
     <button class="btn quiet" id="preview-drop" type="button">Back to my timetable</button>
   </div>
+
+  <!-- ----------------------------------------------------------------- home -->
+  <section class="view" id="view-home" hidden>
+    <div id="home-body"></div>
+  </section>
 
   <!-- ----------------------------------------------------------------- plan -->
   <section class="view" id="view-plan" hidden>
@@ -84,12 +89,16 @@
         <div class="swapbar" id="swapbar" hidden></div>
         <div class="card grid-card">
           <div class="tt-toolbar">
-            <span class="tt-meta" id="term-note"></span>
+            <div class="plan-pick" id="plan-pick"></div>
+            <div class="actions" id="actions"></div>
             <span class="spacer"></span>
-            <button class="chip-btn" type="button" data-orientation="h" title="Days down the side">Rows</button>
-            <button class="chip-btn" type="button" data-orientation="v" title="Days across the top">Columns</button>
+            <div class="seg tt-orient" role="group" aria-label="Layout">
+              <button class="chip-btn" type="button" data-orientation="h" title="Days down the side">Rows</button>
+              <button class="chip-btn" type="button" data-orientation="v" title="Days across the top">Columns</button>
+            </div>
           </div>
           <div id="grid"></div>
+          <div class="tt-foot"><span class="tt-legend" id="tt-legend"></span><span class="spacer"></span><span class="tt-meta" id="term-note"></span></div>
           <p class="tt-hint" id="hint" hidden>Tap a class to see the other slots it's taught in.</p>
         </div>
         <div class="tba-strip" id="tba-strip"></div>
@@ -98,7 +107,6 @@
 
       <div class="pane-side">
         <div class="summary" id="summary"></div>
-        <div class="actions" id="actions"></div>
         <div class="finals" id="finals"></div>
         <div class="course-list" id="course-list"></div>
       </div>
