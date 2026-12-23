@@ -68,16 +68,22 @@ async function signIn(page) {
   await page.fill('input[name="passwd"]', pass);
   await page.click('#idSIButton9');
   for (let i = 0; i < 40 && onLogin(page); i += 1) {
-    if (await page.$('#passwordError')) throw new Error('sign-in refused the password');
-    if (await page.$('#idTxtBx_SAOTCC_OTC, #idDiv_SAOTCAS_Title, [data-value="PhoneAppNotification"]')) {
-      throw new Error('sign-in asks for a second factor — this account is meant to have none');
+    try {
+      if (await page.$('#passwordError')) throw new Error('sign-in refused the password');
+      if (await page.$('#idTxtBx_SAOTCC_OTC, #idDiv_SAOTCAS_Title, [data-value="PhoneAppNotification"]')) {
+        throw new Error('sign-in asks for a second factor — this account is meant to have none');
+      }
+      const kmsi = await page.$('#KmsiCheckboxField, #idBtn_Back');
+      if (kmsi) { await page.click('#idBtn_Back').catch(() => {}); }   // "Stay signed in?" → No
+    } catch (err) {
+      // the page moved on while being looked at (the SAML hand-back): look again
+      if (!/context was destroyed|navigat|Target closed/i.test(err.message)) throw err;
     }
-    const kmsi = await page.$('#KmsiCheckboxField, #idBtn_Back');
-    if (kmsi) { await page.click('#idBtn_Back').catch(() => {}); }   // "Stay signed in?" → No
     await page.waitForTimeout(750);
   }
+  await page.waitForURL((u) => !/login\.microsoftonline\.com|login\.live\.com/.test(String(u)), { timeout: 30000 }).catch(() => {});
   if (onLogin(page)) throw new Error(`still on the sign-in page (${await page.title()})`);
-  await page.waitForLoadState('domcontentloaded');
+  await page.waitForLoadState('networkidle').catch(() => {});
   console.log('signed in');
 }
 
@@ -106,8 +112,10 @@ async function main() {
       const out = { term, updated: old ? old.updated : null, source: `${VIEW} (members view)`, courses: (old && old.courses) || {}, missing: [] };
       const saveFile = () => {
         out.updated = new Date().toISOString().slice(0, 10);
-        const sorted = Object.fromEntries(Object.keys(out.courses).sort().map((k) => [k, out.courses[k]]));
-        fs.writeFileSync(file, `${JSON.stringify({ ...out, courses: sorted, missing: [...new Set(out.missing)].sort() }, null, 1)}\n`);
+        // a course per line: small, and a week's changes read as a diff
+        const lines = Object.keys(out.courses).sort().map((k) => `  ${JSON.stringify(k)}: ${JSON.stringify(out.courses[k])}`);
+        fs.writeFileSync(file, `{"term": ${JSON.stringify(out.term)}, "updated": ${JSON.stringify(out.updated)}, "source": ${JSON.stringify(out.source)},\n`
+          + ` "missing": ${JSON.stringify([...new Set(out.missing)].sort())},\n "courses": {\n${lines.join(',\n')}\n}}\n`);
       };
       let pages = pagesFor(term);
       if (opt.only.length) pages = pages.filter((p) => opt.only.includes(p.code));
