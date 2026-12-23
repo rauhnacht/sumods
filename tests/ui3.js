@@ -670,6 +670,20 @@ async function plansTest() {
   check('switching back brings the first plan', await p.evaluate(() => tt().order.join(',')) === 'CS 201,EE 321' && await p.locator('.blk', { hasText: 'EE 321' }).count() > 0);
   await p.click('#plan-btn'); await p.click('[data-plan-act="delete"]'); await p.waitForTimeout(150);
   check('deleting a plan keeps the other one', await p.evaluate(() => planMeta().list.map((x) => x.name).join(',')) === 'Without EE' && await p.evaluate(() => tt().order.join(',')) === 'CS 201');
+  // the exams page: every final by day, search, only mine
+  await p.evaluate(() => setView('exams')); await p.waitForTimeout(200);
+  const allRows = await p.locator('.ex-table tr').count();
+  await p.fill('#ex-q', 'cs 201'); await p.waitForTimeout(400);
+  check('the exams page lists the term\'s finals and searches them', allRows > 100 && await p.locator('.ex-table tr').count() >= 1
+    && (await p.textContent('.ex-table')).includes('CS 201') && await p.evaluate(() => document.activeElement.id) === 'ex-q', `${allRows}`);
+  await p.fill('#ex-q', ''); await p.check('#ex-mine'); await p.waitForTimeout(200);
+  check('"Only my courses" keeps your finals, marked', await p.locator('.ex-table tr').count() === await p.locator('.ex-table tr.mine').count() && await p.locator('.ex-table tr.mine').count() >= 1);
+  // appearance: fade recitations, compact size, round corners
+  await p.evaluate(() => { store.prefs.fade = ['REC']; store.prefs.tableSize = 'compact'; store.prefs.radius = 'round'; applyTheme(); setView('timetable'); });
+  await p.waitForTimeout(200);
+  check('faded class types and the size / corner settings apply', await p.locator('.blk.faded').count() >= 1
+    && await p.evaluate(() => document.documentElement.dataset.size === 'compact' && document.documentElement.dataset.radius === 'round'));
+  await p.evaluate(() => { store.prefs.fade = []; store.prefs.tableSize = 'normal'; store.prefs.radius = 'normal'; applyTheme(); render(); });
   await p.click('#brand'); await p.waitForTimeout(200);
   check('the brand opens the home page with stats', !(await p.isHidden('#view-home')) && /Courses/.test(await p.textContent('.home-stats')));
   await p.click('.home-cta [data-go="timetable"]'); await p.waitForTimeout(150);

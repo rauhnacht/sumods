@@ -962,7 +962,8 @@ const typeTag = (label) => (label ? TYPE_TAG[label] || label.slice(0, 3).toUpper
 function blockBody(b, size) {
   const part = b.kind === 'custom' ? '' : b.type ? 'sub' : 'lec';   // lecture vs recitation/lab shade
   const lab = b.kind !== 'custom' && /^lab/i.test(b.kind2 || '') ? 'lab' : '';
-  const cls = ['blk', `c${b.color}`, part, lab, b.cls || ''].concat(size).filter(Boolean).join(' ');
+  const faded = b.kind2 && b.kind === 'sel' && (store.prefs.fade || []).includes(typeTag(b.kind2)) ? 'faded' : '';
+  const cls = ['blk', `c${b.color}`, part, lab, faded, b.cls || ''].concat(size).filter(Boolean).join(' ');
   const p = store.prefs;
   const tag = p.showType !== false && b.kind2 && b.kind !== 'ghost' ? `<span class="b-type">${esc(typeTag(b.kind2))}</span>` : '';
   const group = p.showGroup !== false && b.group && b.group !== '0' ? `<span class="b-grp">${esc(b.group)}</span>` : '';
@@ -1015,7 +1016,7 @@ function renderGrid(host, blocks, opts = {}) {
     }
     html.push('</div>');
   } else {
-    const ppm = width < 520 ? 0.92 : 0.86;
+    const ppm = (width < 520 ? 0.92 : 0.86) * ({ compact: 0.8, large: 1.2 }[store.prefs.tableSize] || 1);
     html.push(`<div class="tt tt-v" style="--days:${days.length};--mins:${span};--ppm:${ppm}">`);
     html.push('<div class="tt-vhead"><div></div>');
     days.forEach((d) => html.push(`<div class="tt-vname${d === now.day && opts.nowLine ? ' today' : ''}">${DAYS[d]}</div>`));
@@ -3381,7 +3382,7 @@ function optimise(opts) {
   const order = sets.map((s, i) => i).sort((a, b) => sets[a].length - sets[b].length);
 
   const W = {
-    clash: 200000, full: 400000, link: 40000, freeDay: 9000, early: 2500, late: 2500, lunch: 1500,
+    clash: 200000, full: 400000, link: 40000, freeDay: 9000, early: 2500, late: 2500, lunch: 1500, heavy: 2000,
     day: opts.fewerDays ? 1200 : 0, gap: opts.fewerGaps ? 1 : 0, change: 10,
   };
   const dayBusy = [[], [], [], [], [], [], []];
@@ -3423,7 +3424,7 @@ function optimise(opts) {
   };
 
   const measure = () => {
-    const stats = { clashes, days: 0, earliest: null, latest: null, gap: 0, freeDayMisses: [], early: 0, late: 0, lunch: 0 };
+    const stats = { clashes, days: 0, earliest: null, latest: null, gap: 0, freeDayMisses: [], early: 0, late: 0, lunch: 0, heavy: 0, maxDay: 0 };
     for (let d = 0; d < 7; d += 1) {
       const list = dayBusy[d].slice().sort((a, b) => a.start - b.start);
       if (!list.length) continue;
@@ -3435,6 +3436,9 @@ function optimise(opts) {
       stats.latest = stats.latest === null ? last : Math.max(stats.latest, last);
       if (opts.earliest && first < opts.earliest) stats.early += 1;
       if (opts.latest && last > opts.latest) stats.late += 1;
+      const classMins = list.reduce((n, m) => n + m.end - m.start + 10, 0);   // 50-minute slots count as hours
+      stats.maxDay = Math.max(stats.maxDay, classMins);
+      if (opts.maxDay && classMins > opts.maxDay) stats.heavy += 1;
       if (opts.lunch) {
         const busyAtLunch = list.some((m) => m.start < opts.lunch[1] && opts.lunch[0] < m.end);
         if (busyAtLunch) stats.lunch += 1;
@@ -3452,7 +3456,7 @@ function optimise(opts) {
     + chosen.reduce((n, cb) => n + (cb ? cb.full : 0), 0) * W.full
     + chosen.reduce((n, cb) => n + (cb ? cb.penalty : 0), 0) * W.link
     + stats.freeDayMisses.length * W.freeDay
-    + stats.early * W.early + stats.late * W.late + stats.lunch * W.lunch
+    + stats.early * W.early + stats.late * W.late + stats.lunch * W.lunch + stats.heavy * W.heavy
     + stats.days * W.day + stats.gap * W.gap
     + chosen.reduce((n, cb) => n + (cb ? cb.changes : 0), 0) * W.change;
 
@@ -3501,6 +3505,7 @@ function optionSummary(stats) {
   const bits = [`${stats.days} day${stats.days === 1 ? '' : 's'}`];
   if (stats.earliest !== null) bits.push(`${hhmm(stats.earliest)}–${hhmm(stats.latest)}`);
   bits.push(stats.gap ? `${durText(stats.gap)} gaps` : 'no gaps');
+  if (stats.maxDay) bits.push(`busiest day ${Math.round(stats.maxDay / 60)} h`);
   return bits;
 }
 
@@ -3512,6 +3517,7 @@ function runOptimiser() {
     earliest: Number($('#opt-earliest').value) || 0,
     latest: Number($('#opt-latest').value) || 0,
     lunch: $('#opt-lunch').checked ? [12 * 60 + 40, 13 * 60 + 30] : null,
+    maxDay: Number($('#opt-maxday').value) || 0,
     freeDays: $$('#dlg-arrange [data-day][aria-pressed="true"]').map((b) => Number(b.dataset.day)),
   };
   const host = $('#arrange-results');
@@ -3531,14 +3537,16 @@ function runOptimiser() {
         if (r.stats.early) flags.push('early start');
         if (r.stats.late) flags.push('late finish');
         if (r.stats.lunch) flags.push('lunch taken');
-        return `<button type="button" class="option" data-option="${i}">
+        if (r.stats.heavy) flags.push(`${r.stats.heavy} long day${r.stats.heavy === 1 ? '' : 's'}`);
+        return `<div class="option" data-option="${i}" role="button" tabindex="0">
           <span class="option-rank">${i + 1}</span>
           <span class="option-main">
             <span class="option-stats">${optionSummary(r.stats).map((b) => `<span>${esc(b)}</span>`).join('')}</span>
             ${flags.length ? `<span class="option-flags">${esc(flags.join(', '))}</span>` : '<span class="option-ok">everything you asked for</span>'}
           </span>
-          <span class="option-use">Use</span>
-        </button>`;
+          <span class="option-btns"><button type="button" class="option-plan" data-option-plan="${i}" title="Keep this plan as it is and save the option as a new plan">+ Plan</button>
+          <span class="option-use">Use</span></span>
+        </div>`;
       }).join('');
   }, 20);
 }
@@ -5031,8 +5039,13 @@ function renderSettings() {
     <section class="set-group">
       <h3>Appearance</h3>
       <div class="set-row"><span>Theme</span>${seg('theme', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], p.theme || 'auto')}</div>
+      <div class="set-row"><span>Corners</span>${seg('radius', [['sharp', 'Sharp'], ['normal', 'Soft'], ['round', 'Round']], p.radius || 'normal')}</div>
+      <div class="set-row"><span>Timetable size</span>${seg('tableSize', [['compact', 'Compact'], ['normal', 'Normal'], ['large', 'Large']], p.tableSize || 'normal')}</div>
+      <div class="set-row set-stack"><span>Fade on the timetable<small class="set-hint">for the classes you skip — they stay on it, just quieter</small></span>
+        <div class="set-checks">${[['REC', 'Recitations'], ['LAB', 'Labs'], ['DIS', 'Discussions']].map(([k, label]) => `<label><input type="checkbox" data-fade="${k}"
+          ${(p.fade || []).includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div></div>
       <div class="set-row"><span>Colour</span><div class="swatches" data-setting="accent">${ACCENTS.map(([v, label, hex]) =>
-        `<button type="button" class="swatch" data-value="${v}" style="--sw:${hex}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${(p.accent || 'su') === v}"></button>`).join('')}</div></div>
+        `<button type="button" class="accent-sw" data-value="${v}" style="--sw:${hex}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${(p.accent || 'su') === v}"></button>`).join('')}</div></div>
     </section>
     <section class="set-group">
       <h3>Timetable</h3>
@@ -5067,6 +5080,7 @@ function openSettings() {
 function applySetting(name, value) {
   if (name === 'theme') { store.prefs.theme = value; applyTheme(); }
   else if (name === 'accent') { store.prefs.accent = value; applyTheme(); }
+  else if (name === 'radius' || name === 'tableSize') { store.prefs[name] = value; applyTheme(); }
   else if (name === 'orientation') store.prefs.orientation = value;
   else if (name === 'clock12') { store.prefs.clock12 = value === 'true'; applyClock(); }
   save();
@@ -5135,6 +5149,13 @@ function bindSettings() {
       store.prefs[e.target.dataset.toggle] = e.target.checked;
       save(); render();
     }
+    if (e.target.dataset.fade) {
+      const k = e.target.dataset.fade;
+      const set = new Set(store.prefs.fade || []);
+      if (e.target.checked) set.add(k); else set.delete(k);
+      store.prefs.fade = [...set];
+      save(); render();
+    }
     if (e.target.id === 'set-import' && e.target.files[0]) importBackup(e.target.files[0]);
   });
 }
@@ -5165,6 +5186,11 @@ function applyTheme() {
   applyClock();
   const mode = store.prefs.theme;
   document.documentElement.setAttribute('data-theme', mode === 'auto' ? '' : mode);
+  const root = document.documentElement;
+  ['radius', 'tableSize'].forEach((k) => {
+    const attr = k === 'radius' ? 'data-radius' : 'data-size';
+    if (!store.prefs[k] || store.prefs[k] === 'normal') root.removeAttribute(attr); else root.setAttribute(attr, store.prefs[k]);
+  });
   const accent = ACCENTS.some(([v]) => v === store.prefs.accent) ? store.prefs.accent : 'su';
   if (accent === 'su') document.documentElement.removeAttribute('data-accent');
   else document.documentElement.setAttribute('data-accent', accent);
@@ -5176,6 +5202,63 @@ function applyTheme() {
     btn.title = `Theme: ${mode}`;
     btn.setAttribute('aria-label', `Theme: ${mode}. Change`);
   }
+}
+
+/* ----------------------------------------------------------------- exams page */
+
+/** Every final of the term, by day: searchable, yours marked (and same-time ones of yours flagged). */
+function renderExams() {
+  const host = $('#exams-body');
+  if (!host || !App.idx) return;
+  const st = App.exPage || (App.exPage = { q: '', mine: false });
+  if (!App.exams || !App.exams.list.length) {
+    host.innerHTML = `<div class="ex-head"><h2>Finals · ${esc(App.idx.name)}</h2></div>
+      <p class="empty-note">The final exam schedule for ${esc(App.idx.name)} isn't out yet. It shows up here as soon as the registrar publishes it.</p>`;
+    return;
+  }
+  const mineCodes = new Set(tt().order.filter((c) => !tt().courses[c].hidden));
+  const minePlan = examPlan();
+  const clashKeys = new Set(minePlan.rows.filter((r, i) => minePlan.clashes.has(i)).map((r) => `${r.exam.code}|${r.exam.date}|${r.exam.start}`));
+  const q = fold(st.q.trim());
+  const today = istanbulToday();
+  const rows = App.exams.list.filter((e) => e.date).map((e) => {
+    const course = App.idx.byCode.get(e.code);
+    return { ...e, title: course ? course.title : '', mine: mineCodes.has(e.code) };
+  }).filter((e) => (!st.mine || e.mine) && (!q || fold(`${e.code} ${e.code.replace(' ', '')} ${e.title} ${e.instructor || ''} ${e.place || ''}`).includes(q)));
+  // one row per course and time: sections sitting together are listed once, rooms merged
+  const merged = new Map();
+  rows.forEach((e) => {
+    const k = `${e.code}|${e.date}|${e.start}|${e.end}`;
+    const m = merged.get(k);
+    if (!m) merged.set(k, { ...e, sections: [e.section], rooms: new Set(String(e.place || '').split(/,\s*/).filter(Boolean)), people: new Set([e.instructor].filter(Boolean)) });
+    else { m.sections.push(e.section); String(e.place || '').split(/,\s*/).filter(Boolean).forEach((r) => m.rooms.add(r)); if (e.instructor) m.people.add(e.instructor); }
+  });
+  const byDay = new Map();
+  [...merged.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? 9999) - (b.start ?? 9999) || a.code.localeCompare(b.code))
+    .forEach((e) => { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); });
+  const allDays = [...new Set(App.exams.list.filter((e) => e.date).map((e) => e.date))].sort();
+  const mineDays = new Set(App.exams.list.filter((e) => e.date && mineCodes.has(e.code)).map((e) => e.date));
+  const time = (e) => (e.start === null || e.start === undefined ? 'TBA' : `${hhmm(e.start)}${e.end ? `–${hhmm(e.end)}` : ''}`);
+  const sectionText = (list) => { const l = [...new Set(list)].filter((x) => x && x !== '0'); return l.length ? ` · ${l.join(', ')}` : ''; };
+  const updated = App.exams.updated ? new Date(App.exams.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+  host.innerHTML = `
+    <div class="ex-head">
+      <div><h2>Finals · ${esc(App.idx.name)}</h2><p class="cat-sub" style="margin:4px 0 0">${App.exams.list.length} exams over ${allDays.length} days${updated ? ` · schedule as of ${esc(updated)}` : ''} · check SUIS before the day</p></div>
+      <div class="ex-tools">
+        <div class="search-field">${icon('search')}<input id="ex-q" type="search" placeholder="Course, instructor or room" value="${esc(st.q)}" aria-label="Search finals"></div>
+        <label><input type="checkbox" id="ex-mine" ${st.mine ? 'checked' : ''}> Only my courses${mineCodes.size ? ` (${[...mineCodes].filter((c) => App.exams.byCode.has(c)).length})` : ''}</label>
+      </div>
+    </div>
+    <div class="ex-strip">${allDays.map((d) => `<button type="button" class="ex-chip${mineDays.has(d) ? ' mine' : ''}${d < today ? ' past' : ''}" data-ex-day="${d}">
+      <span>${esc(dayLabel(d).split(' ')[0])}</span><b>${Number(d.slice(8))}</b><span>${esc(new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'short' }))}</span></button>`).join('')}</div>
+    ${byDay.size ? [...byDay.entries()].map(([d, list]) => `<section class="ex-day" id="ex-${d}">
+      <h3 class="ex-dayhead${d === today ? ' today' : ''}"><b>${esc(dayLabel(d))}</b><span class="gr-muted">${list.length} exam${list.length === 1 ? '' : 's'}${d === today ? ' · today' : ''}</span></h3>
+      <table class="ex-table"><tbody>${list.map((e) => `<tr class="${e.mine ? 'mine' : ''}${clashKeys.has(`${e.code}|${e.date}|${e.start}`) ? ' clash' : ''}">
+        <td class="ex-time">${esc(time(e))}</td>
+        <td class="ex-code"><button type="button" data-ex-course="${esc(e.code)}">${esc(e.code)}</button><span class="gr-muted">${esc(sectionText(e.sections))}</span></td>
+        <td class="ex-title">${esc(e.title)}${e.people.size ? `<br><span class="gr-muted">${esc([...e.people].join(', '))}</span>` : ''}</td>
+        <td class="ex-room">${esc([...e.rooms].join(', ') || 'TBA')}</td></tr>`).join('')}</tbody></table></section>`).join('')
+    : `<p class="empty-note">No final matches${st.mine ? ' among your courses' : ''}${st.q ? ` "${esc(st.q)}"` : ''}.</p>`}`;
 }
 
 /* ------------------------------------------------------------------ home page */
@@ -5408,6 +5491,7 @@ function render() {
   $('#source-note').textContent = App.idx.source || '';
   $('#preview-banner').hidden = !App.preview;
   if (store.view === 'home') renderHome();
+  if (store.view === 'exams' && !(document.activeElement && document.activeElement.id === 'ex-q')) renderExams();
   if (store.view === 'plan') renderPlanner();
   if (store.view === 'today') renderToday();
   if (store.view === 'timetable') renderTimetable();
@@ -5610,6 +5694,29 @@ function bindEvents() {
     if (sel) { store.prefs.hintDone = true; selectSection(sel.dataset.code, sel.dataset.type, sel.value); }
   });
 
+  // exams page
+  $('#exams-body').addEventListener('input', (e) => {
+    if (e.target.id !== 'ex-q') return;
+    App.exPage.q = e.target.value;
+    clearTimeout(App.exTimer);
+    App.exTimer = setTimeout(() => {
+      const pos = e.target.selectionStart;
+      renderExams();
+      const box = $('#ex-q');
+      box.focus();
+      box.setSelectionRange(pos, pos);
+    }, 160);
+  });
+  $('#exams-body').addEventListener('change', (e) => {
+    if (e.target.id === 'ex-mine') { App.exPage.mine = e.target.checked; renderExams(); }
+  });
+  $('#exams-body').addEventListener('click', (e) => {
+    const day = e.target.closest('[data-ex-day]');
+    if (day) { const el = document.getElementById(`ex-${day.dataset.exDay}`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    const course = e.target.closest('[data-ex-course]');
+    if (course) openCourseDialog(course.dataset.exCourse);
+  });
+
   // home
   const goHome = () => { setView('home'); window.scrollTo(0, 0); };
   $('#brand').addEventListener('click', goHome);
@@ -5718,10 +5825,33 @@ function bindEvents() {
     }
   });
 
+  $('#arrange-results').addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.option')) { e.preventDefault(); e.target.click(); }
+  });
   $('#dlg-arrange').addEventListener('click', (e) => {
     const chip = e.target.closest('[data-day]');
     if (chip) chip.setAttribute('aria-pressed', chip.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
     if (e.target.id === 'arrange-run') runOptimiser();
+    const asPlan = e.target.closest('[data-option-plan]');
+    if (asPlan) {
+      const i = Number(asPlan.dataset.optionPlan);
+      const result = (App.options || [])[i];
+      if (!result) return;
+      const m = planMeta();
+      const base = JSON.parse(JSON.stringify(tt()));
+      result.picks.forEach((pick) => { if (base.courses[pick.code]) base.courses[pick.code].sel = { ...pick.sel }; });
+      const id = `p${Date.now().toString(36)}${i}`;
+      let name = `Option ${i + 1}`;
+      for (let k = 2; m.list.some((p) => p.name === name); k += 1) name = `Option ${i + 1} (${k})`;
+      m.list.push({ id, name });
+      m.saved[id] = base;
+      save();
+      renderPlanPick();
+      asPlan.textContent = 'Saved';
+      asPlan.disabled = true;
+      toast(`Option ${i + 1} saved as a plan — switch to it from the plan menu`);
+      return;
+    }
     const option = e.target.closest('[data-option]');
     if (option) {
       const result = (App.options || [])[Number(option.dataset.option)];
