@@ -88,8 +88,8 @@ scraper/seats.py     seat availability per CRN
 - **Your own events** — club meetings, a job, the gym: they sit in the timetable, count in
   clash checks and the optimiser, and go into the calendar file and the image.
 - **Grades** — per term, a card for every course in the timetable: paste the Assessment table
-  from the course's syllabus (copied from the SU Members view; the syllabus pages need a university
-  login, so they aren't scraped) or add components by hand, then type "got / out of" for each
+  from the course's syllabus, or add components by hand (a course whose SU syllabus page has been
+  read — see "Syllabi" below — starts filled in), then type "got / out of" for each
   quiz, midterm and final. It shows the average so far, points earned of points graded, the best
   still possible and, with a target, what the rest needs. Below, every class held so far (from the
   academic calendar: holidays skipped, make-up days added) is marked ✓ present, ✕ absent or – no
@@ -107,6 +107,14 @@ scraper/seats.py     seat availability per CRN
   Each rule shows where you stand (absences left, the average so far) and can be edited, removed or
   added by hand. Other sentences worth knowing (no make-ups, missing an exam means F…) are listed as
   notes. Syllabi are written freely, so the card asks you to check what was read against the file.
+- **Syllabi** — `scraper/node/syllabi.js` (workflow "Update syllabi", Mondays and on demand) signs in
+  to the SU syllabus pages with the account the university issued for SUMods (repo secrets
+  `SU_SYL_USER`, `SU_SYL_PASS`; Microsoft sign-in, no second factor) and reads each lecture section's
+  page one at a time. It keeps only the Assessment table and the rules / notes the syllabus reader
+  finds in the course policies (the same reader as the upload, loaded from app.js by
+  `scraper/node/sylparse.js`), in `data/<term>-syllabi.json`; pages and attachments aren't stored.
+  A new Grades card is filled from it; a card already typed in gets a "Use SU syllabus" button.
+  When the syllabus has a PDF attached, the card suggests uploading it for the rules written there.
 - **Finals** — exam dates sit next to the timetable in date order, overlapping finals are
   flagged, and each course panel shows its own exam.
 - **Add to calendar** — exports an .ics with one repeating event per class in Europe/Istanbul
@@ -438,8 +446,9 @@ parses a saved area page standalone; `--dump-area core|area|free|faculty` (with 
 
 Engineering and Basic Science ECTS per course come from BannerWeb's public course catalog
 (`bwckctlg.p_disp_course_detail`), which the EE department itself points to for these numbers.
-The syllabus pages (apps.sabanciuniv.edu) need a university login, so SUMods links to them but
-never reads them; `details.py` flags a login page instead of mistaking it for content.
+The syllabus pages (apps.sabanciuniv.edu) need a university login; `details.py` doesn't sign in and
+flags a login page instead of mistaking it for content. Grading tables come from
+`scraper/node/syllabi.js` instead, with the account issued for it (see Syllabi above).
 
 Basic Science and Engineering appear on the summary as their own ECTS floors, not areas with a
 course list — which courses count toward them isn't on this page; the university notes it's a

@@ -611,6 +611,43 @@ async function gradesTest() {
 }
 
 /* syllabus reader: grading tables in the shapes syllabi use, and the rules that can be checked */
+/* data/<term>-syllabi.json (the SU syllabus pages, read by scraper/node/syllabi.js) fills a new card by itself. */
+async function suSyllabiTest() {
+  const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${x ? ' — ' + x : ''}`);
+  const { load, readSyllabusPage } = require('../scraper/node/sylparse');
+  const parse = load();
+  const read = (f) => readSyllabusPage(fs.readFileSync(path.join(root, 'scraper/tests', f), 'utf8'), parse);
+  const data = { term: '202601', updated: '2026-12-20', courses: { 'EE 321': { 0: read('fixture_syllabus_ee321.html') }, 'EE 307': { 0: read('fixture_syllabus_ee307.html') } } };
+  const b = await chromium.launch(launchOptions());
+  const p = await (await b.newContext({ viewport: { width: 1300, height: 950 } })).newPage();
+  await p.clock.setFixedTime(new Date('2026-12-13T15:00:00+03:00'));
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + path.resolve(root, 'dist/sumods.html')); await p.waitForSelector('#grid .tt');
+  await p.evaluate(async (d) => {
+    await setTerm('202601'); App.syllabi = d;
+    addCourse('EE 321'); addCourse('EE 307');
+    const g = gradeState('EE 307'); g.comps = [{ name: 'Final', weight: 40, items: [{ got: '55', max: '100' }] }];
+    setView('grades');
+  }, data);
+  await p.waitForTimeout(400);
+  const ee321 = await p.evaluate(() => ({ comps: gradeState('EE 321').comps.map((c) => `${c.name}:${c.weight}x${c.items.length}`).join(','),
+    rules: gradeState('EE 321').rules.map((r) => `${r.type}:${r.comp}:${r.min}:${r.cons}`).join(',') }));
+  check('a new card is filled from the SU syllabus', ee321.comps === 'Final:25x1,Midterm:40x2,Assignment:25x10,Individual Project:10x1', ee321.comps);
+  check('the policy "minimum 20/100 from the final to pass" becomes a rule', ee321.rules === 'minAvg:Final:20:F', ee321.rules);
+  const card321 = p.locator('.gr-card[data-gr="EE 321"]');
+  check('its card says where the components came from', /SU syllabus, section 0/.test(await card321.textContent()) && await card321.locator('[data-gr-su]').count() === 0);
+  const card307 = p.locator('.gr-card[data-gr="EE 307"]');
+  check('a card already typed in is left alone, with a button to use the SU syllabus', await card307.locator('[data-gr-su]').count() === 1
+    && await p.evaluate(() => gradeState('EE 307').comps.length) === 1);
+  await card307.locator('[data-gr-su]').click();
+  const ee307 = await p.evaluate(() => gradeState('EE 307').comps.map((c) => `${c.name}:${c.weight}:${c.items.map((i) => i.got).join('/')}`).join(','));
+  check('"Use SU syllabus" brings the table in and keeps the Final mark', ee307 === 'Final:40:55,Midterm:30:,Quiz:16:/,Attendance:10:,Homework:4:///', ee307);
+  check('the PDF attachment is pointed out', /PDF attached/.test(await p.locator('.gr-card[data-gr="EE 307"]').textContent()));
+  console.log(log.join('\n')); console.log('errors:', errs.length ? errs : 'none');
+  await b.close();
+  return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
+}
+
 async function syllabusTest() {
   const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${x ? ' — ' + x : ''}`);
   const b = await chromium.launch(launchOptions());
@@ -660,6 +697,7 @@ async function syllabusTest() {
     failed += await takenFinderTest();
     failed += await gradesTest();
     failed += await syllabusTest();
+    failed += await suSyllabiTest();
   } finally {
     teardown();
   }

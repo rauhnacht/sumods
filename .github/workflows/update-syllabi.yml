@@ -1,0 +1,84 @@
+name: Update syllabi
+
+# Grading components and course rules from the SU syllabus pages (members view), for the Grades tab.
+# Signs in with the account the university issued for this. Repo secrets needed:
+#   SU_SYL_USER   that account's e-mail address
+#   SU_SYL_PASS   its password
+# Only the Assessment table and the rules / notes read from the policies are kept
+# (data/<term>-syllabi.json); the pages and their attachments are not stored.
+
+on:
+  schedule:
+    - cron: "17 2 * * 1"   # Mondays — syllabi are filled in around the start of term
+  workflow_dispatch:
+    inputs:
+      term:
+        description: "Term code (blank = the term in session and any newer one listed)"
+        required: false
+      refresh:
+        description: "Re-read every section already stored"
+        type: boolean
+        default: false
+      limit:
+        description: "Stop after this many pages (a trial run); blank = no limit"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sumods-data-write
+  cancel-in-progress: false
+
+jobs:
+  syllabi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -r scraper/requirements.txt
+      - name: Headless browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Which terms
+        id: terms
+        run: |
+          if [ -n "${{ inputs.term }}" ]; then
+            echo "args=--term ${{ inputs.term }}" >> "$GITHUB_OUTPUT"
+          else
+            python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+          from pathlib import Path
+          sys.path.insert(0, "scraper")
+          from seats import default_term
+          data = Path("data")
+          index = json.loads((data / "terms.json").read_text())
+          now = default_term(index, data)
+          terms = [t["code"] for t in index["terms"] if t["code"] >= now and (data / f'{t["code"]}.json').exists()]
+          print("args=" + " ".join(f"--term {t}" for t in sorted(terms)))
+          PY
+          fi
+          cat "$GITHUB_OUTPUT"
+
+      - name: Read the syllabus pages
+        continue-on-error: true
+        env:
+          SU_SYL_USER: ${{ secrets.SU_SYL_USER }}
+          SU_SYL_PASS: ${{ secrets.SU_SYL_PASS }}
+        run: |
+          node scraper/node/syllabi.js ${{ steps.terms.outputs.args }} --budget 55 --delay 1.2 \
+            ${{ inputs.refresh && '--refresh' || '' }} \
+            ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }}
+
+      - name: Commit syllabi
+        if: always()
+        run: |
+          bash .github/commit-data.sh "data: syllabi $(date -u +%Y-%m-%d)"

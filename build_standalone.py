@@ -54,7 +54,7 @@ def main():
                   for t in terms},
         **{kind: {t["code"]: json.loads(p.read_text(encoding="utf-8"))
                   for t in terms if (p := ROOT / "data" / f'{t["code"]}-{kind}.json').exists()}
-           for kind in ("info", "calendar", "exams", "regdays", "seats")},
+           for kind in ("info", "calendar", "exams", "regdays", "seats", "syllabi")},
     }
     data_js = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 

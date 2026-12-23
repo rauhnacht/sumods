@@ -4014,6 +4014,8 @@ function renderGrades() {
     const lecture = course.components.find((c) => !c.type) || course.components[0];
     const sec = lecture && App.idx.byCrn.get(e.sel[lecture.type]);
     const syl = sec ? syllabusURL(course, lecture, sec.group) : null;
+    autoSyllabus(code, sec && sec.group);
+    const su = suSyllabus(code, sec && sec.group);
     const sessions = sessionsBy[code];
     const comps = g.comps.map((c, ci) => {
       const items = c.items && c.items.length ? c.items : [{ got: '', max: '100' }];
@@ -4038,6 +4040,7 @@ function renderGrades() {
         <div><b class="gr-code">${esc(code)}</b> <span class="gr-muted">${esc(course.title)}</span></div>
         <div class="gr-links">${syl ? `<a class="btn quiet" href="${esc(syl)}" target="_blank" rel="noopener">Syllabus</a>` : ''}
           <label class="btn quiet" title="PDF, or the syllabus page saved as HTML — read in this browser, never uploaded">Upload syllabus<input type="file" data-gr-file="${esc(code)}" accept=".pdf,.html,.htm,.txt,application/pdf,text/html,text/plain" hidden></label>
+          ${su && !(g.syllabus && g.syllabus.su) ? `<button type="button" class="btn quiet" data-gr-su="${esc(code)}" data-group="${esc(su.group)}" title="The Assessment table and policies from the course's SU syllabus page">Use SU syllabus</button>` : ''}
           <button type="button" class="btn quiet" data-gr-paste="${esc(code)}">Paste grading table</button></div>
       </header>
       <div class="gr-paste" hidden>
@@ -4051,7 +4054,7 @@ function renderGrades() {
         <button type="button" class="btn" data-gr-add="${esc(code)}">+ Component</button>
         <label class="gr-target">Target <input class="gr-in gr-num" data-f="target" inputmode="decimal" value="${esc(g.target ?? '')}" placeholder="e.g. 70"> / 100</label>
       </div>
-      ${g.syllabus ? `<p class="cat-sub">Read from <b>${esc(g.syllabus.name)}</b> on ${esc(dayLabel(g.syllabus.at))} — check the components and rules against it; syllabi are written freely.</p>` : ''}
+      ${g.syllabus ? `<p class="cat-sub">Read from <b>${esc(g.syllabus.name)}</b> on ${esc(dayLabel(g.syllabus.at))} — check the components and rules against it; syllabi are written freely.${g.syllabus.su && su && su.pdf ? ' The syllabus also has a PDF attached, which may hold more rules: upload it to read those too.' : ''}</p>` : ''}
       ${rulesHTML(code)}
       ${sessions ? `<div class="gr-att"><b>Attendance</b> <span data-att-summary>${attSummaryHTML(code, sessions)}</span></div>` : ''}
     </article>`;
@@ -4095,6 +4098,46 @@ function pastAttendanceHTML(codes, sessionsBy) {
   </section>`;
 }
 
+/** Components, rules and notes into a course's card; marks already typed for a component of the same name stay. */
+function applySyllabus(code, parsed, meta) {
+  const g = gradeState(code);
+  if (parsed.comps.length) {
+    const old = new Map(g.comps.map((c) => [fold(c.name), c]));
+    g.comps = parsed.comps.map((c) => {
+      const prev = old.get(fold(c.name));
+      return prev && prev.items ? { ...c, items: c.items.map((it, i) => prev.items[i] || it) } : c;
+    });
+  }
+  g.rules = parsed.rules;
+  g.notes = parsed.notes;
+  g.syllabus = meta;
+}
+
+/** The SU syllabus entry for a course in this term (data/<term>-syllabi.json): its lecture section's, else the first. */
+function suSyllabus(code, group) {
+  const byGroup = App.syllabi && App.syllabi.courses && App.syllabi.courses[code];
+  if (!byGroup) return null;
+  const key = group && byGroup[group] ? group : Object.keys(byGroup)[0];
+  return key ? { group: key, ...byGroup[key] } : null;
+}
+
+const suParsed = (entry) => ({
+  comps: entry.comps.map((c) => ({ name: c.name, weight: c.weight, ...(c.drop ? { drop: c.drop } : {}),
+    items: Array.from({ length: c.count || 1 }, () => ({ got: '', max: '100' })) })),
+  rules: (entry.rules || []).map((r) => ({ ...r })),
+  notes: [...(entry.notes || [])],
+});
+
+/** A course with nothing on its card yet gets its SU syllabus's components straight away. */
+function autoSyllabus(code, group) {
+  const g = gradeState(code);
+  if (g.comps.length || g.syllabus || (g.rules && g.rules.length)) return;
+  const entry = suSyllabus(code, group);
+  if (!entry || !entry.comps.length) return;
+  applySyllabus(code, suParsed(entry), { name: `SU syllabus, section ${entry.group}`, at: App.syllabi.updated || istanbulToday(), su: true });
+  save();
+}
+
 /** Typing in a box updates the numbers in place, so the cursor stays where it is. */
 async function onSyllabusFile(input) {
   const file = input.files && input.files[0];
@@ -4108,17 +4151,7 @@ async function onSyllabusFile(input) {
       toast('Nothing recognised in that file — paste the grading table instead, or add the components by hand');
       return;
     }
-    const g = gradeState(code);
-    if (parsed.comps.length) {
-      const old = new Map(g.comps.map((c) => [fold(c.name), c]));
-      g.comps = parsed.comps.map((c) => {
-        const prev = old.get(fold(c.name));
-        return prev && prev.items ? { ...c, items: c.items.map((it, i) => prev.items[i] || it) } : c;
-      });
-    }
-    g.rules = parsed.rules;
-    g.notes = parsed.notes;
-    g.syllabus = { name: file.name, at: istanbulToday() };
+    applySyllabus(code, parsed, { name: file.name, at: istanbulToday() });
     save();
     renderGrades();
     const total = parsed.comps.reduce((n, c) => n + c.weight, 0);
@@ -4207,6 +4240,14 @@ function onGradeClick(e) {
   let el;
   if ((el = b('[data-att]'))) {
     if (markAttendance(el)) renderGrades();
+  } else if ((el = b('[data-gr-su]'))) {
+    const code = el.dataset.grSu;
+    const entry = suSyllabus(code, el.dataset.group);
+    if (!entry) return;
+    applySyllabus(code, suParsed(entry), { name: `SU syllabus, section ${entry.group}`, at: App.syllabi.updated || istanbulToday(), su: true });
+    save();
+    renderGrades();
+    toast(`${code}: components and rules from the SU syllabus — marks already typed in are kept`);
   } else if (b('[data-past-toggle]')) {
     App.grPast = { ...(App.grPast || {}), open: !(App.grPast && App.grPast.open) };
     renderGrades();
@@ -4475,9 +4516,11 @@ function compFor(comps, word) {
 
 const consequenceIn = (s) => (/\bNA\b/.test(s) ? 'NA' : /\bF\b|\bfail/i.test(s) ? 'F' : /letter[- ]?grade|step/i.test(s) ? 'penalty' : '');
 
-function parseSyllabus(text) {
+/** preset: the grading table when it is already known (the SU syllabus page's Assessment table), so
+ * only the rules and notes are read from the text. */
+function parseSyllabus(text, preset = null) {
   const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const comps = compsFromLines(lines).map((c) => ({ name: c.name, weight: c.weight, items: Array.from({ length: c.count }, () => ({ got: '', max: '100' })) }));
+  const comps = (preset || compsFromLines(lines)).map((c) => ({ name: c.name, weight: c.weight, items: Array.from({ length: c.count }, () => ({ got: '', max: '100' })) }));
   const sentences = sylSentences(lines.join('\n'));
   const flat = sentences.join(' ');
   const rules = [];
@@ -4522,6 +4565,15 @@ function parseSyllabus(text) {
       comps.push(comp);
     }
     rules.push({ type: 'minAvg', comp: comp.name, min: Number(m[2]), cons, text: s });
+  }
+
+  // a minimum mark on one exam to pass ("A minimum grade of 20/100 from the final exam to pass")
+  for (const s of sentences) {
+    const m = /(?:minimum|at least)\s+(?:a\s+)?(?:grade|score|mark)?\s*(?:of\s+)?(\d{1,3})\s*(?:\/\s*100|%|points?)?\s+(?:from|in|on)\s+(?:the\s+)?(final|midterm)(?:\s+exam)?[^.]{0,30}?(?:to pass|in order to pass|or (?:you )?(?:will )?(?:get|receive|fail))/i.exec(s);
+    if (!m) continue;
+    const comp = compFor(comps, m[2]);
+    if (!comp || rules.some((r) => r.type === 'minAvg' && r.comp === comp.name)) continue;
+    rules.push({ type: 'minAvg', comp: comp.name, min: Number(m[1]), cons: /\bNA\b/.test(s) ? 'NA' : 'F', text: s });
   }
 
   // at least N of a component
@@ -5058,6 +5110,12 @@ async function setTerm(code, { silent = false } = {}) {
     if (store.term !== code || !raw) return;
     App.regdays = raw;
     render();
+  });
+  App.syllabi = null;
+  loadSide(code, 'syllabi').then((raw) => {
+    if (store.term !== code || !raw) return;
+    App.syllabi = raw;
+    if (store.view === 'grades') render();
   });
   loadSide(code, 'exams').then((raw) => {
     if (store.term !== code || !raw) return;

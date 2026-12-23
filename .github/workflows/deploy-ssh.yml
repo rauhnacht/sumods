@@ -13,7 +13,7 @@ name: Deploy to hosting (SSH / rsync)
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ["Update course data", "Update course descriptions", "Update seats"]
+    workflows: ["Update course data", "Update course descriptions", "Update seats", "Update syllabi"]
     types: [completed]
 
 permissions:
