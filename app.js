@@ -5319,6 +5319,78 @@ const HOME_FEATURES = [
   ['rooms', 'door', 'Rooms', 'Which classrooms are free right now, and what\'s on in any room this week.'],
 ];
 
+/* The home page's feature tour: drawn weeks (not real sections), one per thing the planner can do for you.
+   Blocks are [day, start, minutes, type]; a band is a highlighted stretch: whole days (days), a time across
+   the week (from/to) or both. */
+const TOUR = (() => {
+  const L = 'LEC', R = 'REC', B = 'LAB', D = 'DIS';
+  return [
+    { t: 'Mornings to yourself', s: 'Nothing before 10:40.', opt: 'No class before', band: { from: '08:40', to: '10:40', label: 'Sleep in' },
+      blocks: [[0, '10:40', 110, L], [0, '13:40', 50, R], [1, '11:40', 110, L], [2, '10:40', 110, L], [2, '14:40', 110, B], [3, '11:40', 110, L], [3, '15:40', 50, R], [4, '10:40', 110, L]] },
+    { t: 'Fridays off', s: 'A four-day week, every week.', opt: 'Keep a day clear', band: { days: [4], label: 'Free day' },
+      blocks: [[0, '08:40', 110, L], [0, '12:40', 50, R], [1, '09:40', 110, L], [1, '13:40', 170, B], [2, '08:40', 110, L], [2, '14:40', 50, D], [3, '09:40', 110, L], [3, '12:40', 50, R]] },
+    { t: 'A proper lunch', s: '12:40–13:40 kept clear on every day.', opt: 'Keep lunch free', band: { from: '12:40', to: '13:40', label: 'Lunch' },
+      blocks: [[0, '09:40', 170, L], [0, '13:40', 50, R], [1, '10:40', 110, B], [1, '14:40', 110, L], [2, '09:40', 170, L], [3, '10:40', 110, L], [3, '13:40', 170, B], [4, '10:40', 110, L], [4, '13:40', 50, D]] },
+    { t: 'Fewer days on campus', s: 'The same courses in three days.', opt: 'Fewer days on campus', band: { days: [1, 3], label: 'Home' },
+      blocks: [[0, '08:40', 110, L], [0, '10:40', 110, L], [0, '13:40', 50, R], [0, '14:40', 110, L], [2, '08:40', 110, L], [2, '10:40', 110, B], [2, '13:40', 110, L], [2, '15:40', 50, R], [4, '09:40', 110, L], [4, '11:40', 50, D], [4, '13:40', 110, L]] },
+    { t: 'No hours to kill', s: 'Classes back to back, no gaps.', opt: 'Fewer gaps', band: null,
+      blocks: [[0, '09:40', 110, L], [0, '11:40', 50, R], [1, '10:40', 110, L], [1, '12:40', 110, B], [2, '09:40', 110, L], [2, '11:40', 50, D], [3, '13:40', 110, L], [3, '15:40', 50, R], [4, '10:40', 110, L], [4, '12:40', 50, R]] },
+    { t: 'Home by four', s: 'Done by 15:40 every day.', opt: 'Done by', band: { from: '15:40', to: '19:30', label: 'Evenings free' },
+      blocks: [[0, '08:40', 110, L], [0, '11:40', 50, R], [1, '09:40', 110, L], [1, '12:40', 170, B], [2, '08:40', 110, L], [2, '13:40', 50, D], [3, '09:40', 110, L], [3, '12:40', 110, L], [4, '10:40', 110, L]] },
+    { t: 'Gentle days', s: 'At most four hours of class a day.', opt: 'At most a day', band: null,
+      blocks: [[0, '09:40', 110, L], [0, '12:40', 50, R], [1, '10:40', 110, L], [1, '13:40', 110, B], [2, '09:40', 110, L], [2, '14:40', 50, D], [3, '10:40', 110, L], [3, '13:40', 50, R], [4, '09:40', 110, L], [4, '12:40', 110, L]] },
+    { t: 'Clashes, caught', s: 'Overlaps show up in red the moment you add a course.', opt: null, band: null, clash: [6, 7],
+      blocks: [[0, '08:40', 110, L], [0, '13:40', 50, R], [1, '10:40', 110, L], [2, '08:40', 110, L], [2, '12:40', 110, B], [3, '10:40', 110, L], [1, '13:40', 110, L], [1, '14:40', 110, L], [4, '09:40', 110, L]] },
+  ];
+})();
+const tourMin = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+
+function tourSlide(sl) {
+  const top = tourMin('08:40'), span = tourMin('19:30') - top;
+  const pct = (m) => `${((m - top) / span * 100).toFixed(2)}%`;
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  const b = sl.band;
+  const bandEl = !b ? '' : b.days
+    ? b.days.map((d) => `<div class="tour-band day" style="left:calc(${d} * 20%);"><span>${esc(b.label)}</span></div>`).join('')
+    : `<div class="tour-band time" style="top:${pct(tourMin(b.from))};height:calc(${pct(tourMin(b.to))} - ${pct(tourMin(b.from))})"><span>${esc(b.label)}</span></div>`;
+  const blocks = sl.blocks.map(([d, st, len, type], i) => {
+    const m = tourMin(st);
+    const ci = sl.clash ? sl.clash.indexOf(i) : -1;     // clashing blocks sit side by side, as on the real grid
+    const x = ci < 0 ? `left:calc(${d} * 20% + 3px)` : `left:calc(${d} * 20% + 3px + ${ci} * (10% - 3px));width:calc(10% - 5px)`;
+    return `<div class="tour-blk t-${type.toLowerCase()}${ci >= 0 ? ' clash' : ''}" style="${x};top:${pct(m)};height:calc(${pct(m + len)} - ${pct(m)} - 3px)"><b>${type}</b></div>`;
+  }).join('');
+  const hours = ['08:40', '10:40', '12:40', '14:40', '16:40', '18:40'];
+  return `<div class="tour-week">
+    <div class="tour-days">${days.map((d) => `<span>${d}</span>`).join('')}</div>
+    <div class="tour-body"><div class="tour-hours">${hours.map((h) => `<span style="top:${pct(tourMin(h))}">${h}</span>`).join('')}</div>
+      <div class="tour-plot">${hours.map((h) => `<i style="top:${pct(tourMin(h))}"></i>`).join('')}${bandEl}${blocks}</div></div></div>`;
+}
+
+function renderTour(i) {
+  const host = $('#home-tour');
+  if (!host) return;
+  App.tourAt = (i + TOUR.length) % TOUR.length;
+  const sl = TOUR[App.tourAt];
+  $$('#home-body .tour-list button').forEach((b, k) => b.setAttribute('aria-current', String(k === App.tourAt)));
+  host.innerHTML = `<div class="tour-head"><div><h3>${esc(sl.t)}</h3><p>${esc(sl.s)}</p></div>
+      <div class="tour-nav"><span class="tour-count">${App.tourAt + 1} / ${TOUR.length}</span>
+        <button type="button" class="tour-btn" data-tour="-1" aria-label="Previous">${icon('chevron')}</button>
+        <button type="button" class="tour-btn next" data-tour="1" aria-label="Next">${icon('chevron')}</button></div></div>
+    ${tourSlide(sl)}
+    <div class="tour-foot"><div class="tour-dots">${TOUR.map((x, k) => `<button type="button" data-tour-to="${k}" aria-label="${esc(x.t)}" aria-current="${k === App.tourAt}"></button>`).join('')}</div>
+      ${sl.opt ? `<button type="button" class="btn quiet small" data-go="timetable" data-open="arrange">Optimiser → “${esc(sl.opt)}”</button>` : `<button type="button" class="btn quiet small" data-go="timetable" data-focus="search">Try it on your timetable →</button>`}</div>`;
+}
+
+function startTour() {
+  clearInterval(App.tourTimer);
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  App.tourTimer = setInterval(() => {
+    const host = $('#home-tour');
+    if (store.view !== 'home' || !host) { clearInterval(App.tourTimer); return; }
+    if (!host.matches(':hover') && !host.contains(document.activeElement)) renderTour(App.tourAt + 1);
+  }, 6000);
+}
+
 /** Blocks for the home page's timetable: yours if you have one, else a typical first-year week. */
 function homeBlocks() {
   const mine = planBlocks();
@@ -5377,6 +5449,11 @@ function renderHome() {
         <div id="home-grid"></div>
       </div>
     </section>
+    <h2 class="home-h2">Tell it how you like your week</h2>
+    <section class="home-tour-wrap"><div class="tour-intro">
+        <p>The optimiser goes through every section combination of your courses and ranks the weeks that fit what you ask for. A few of the things it can do:</p>
+        <ul class="tour-list">${TOUR.map((x, k) => `<li><button type="button" data-tour-to="${k}">${esc(x.t)}</button></li>`).join('')}</ul>
+      </div><div id="home-tour" class="card" aria-live="polite"></div></section>
     <h2 class="home-h2">What's in ${esc(idx.name)}</h2>
     <section class="home-stats">${stats.map(([v, k, sub], i) => `<div class="home-stat${i === 1 ? ' hi' : ''}"><b>${esc(v)}</b><span>${esc(k)}</span><small>${esc(sub)}</small></div>`).join('')}</section>
     ${App.guides && App.guides.length ? `<div class="home-h2row"><h2 class="home-h2">Guides</h2><button type="button" class="btn quiet small" data-go="guides">All guides →</button></div>
@@ -5387,6 +5464,8 @@ function renderHome() {
     <p class="home-foot">Course data from Sabancı University's public BannerWeb pages · not affiliated with Sabancı University</p>`;
   const grid = $('#home-grid');
   renderGrid(grid, homeBlocks().blocks, { orientation: 'v' });
+  renderTour(App.tourAt || 0);
+  startTour();
 }
 
 function setView(view) {
@@ -5756,6 +5835,13 @@ function bindEvents() {
   };
   $('#guides-body').addEventListener('click', onGuideClick);
   $('#home-body').addEventListener('click', onGuideClick);
+  $('#home-body').addEventListener('click', (e) => {
+    const step = e.target.closest('[data-tour]'), to = e.target.closest('[data-tour-to]');
+    if (step) renderTour(App.tourAt + Number(step.dataset.tour));
+    else if (to) renderTour(Number(to.dataset.tourTo));
+    else return;
+    startTour();
+  });
   window.addEventListener('hashchange', () => {
     const h = parseHash();
     if (h && h.kind === 'guide') openGuide(h.slug);

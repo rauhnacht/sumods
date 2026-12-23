@@ -684,6 +684,11 @@ async function plansTest() {
   check('faded class types and the size / corner settings apply', await p.locator('.blk.faded').count() >= 1
     && await p.evaluate(() => document.documentElement.dataset.size === 'compact' && document.documentElement.dataset.radius === 'round'));
   await p.evaluate(() => { store.prefs.fade = []; store.prefs.tableSize = 'normal'; store.prefs.radius = 'normal'; applyTheme(); render(); });
+  // home: the feature tour steps through its drawn weeks
+  await p.evaluate(() => setView('home')); await p.waitForTimeout(300);
+  const c1 = await p.textContent('.tour-count');
+  await p.click('.tour-btn.next'); await p.waitForTimeout(100);
+  check('the home tour shows a drawn week and steps through', c1.startsWith('1 /') && (await p.textContent('.tour-count')).startsWith('2 /') && await p.locator('.tour-blk').count() > 4);
   // guides: list, reader, deep link, back
   await p.click('[data-view="guides"]'); await p.waitForTimeout(300);
   const gCards = await p.locator('#guides-body .guide-card').count();
