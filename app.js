@@ -4890,6 +4890,10 @@ function seg(name, options, value) {
     `<button type="button" data-value="${v}" aria-pressed="${String(v) === String(value)}">${label}</button>`).join('')}</div>`;
 }
 
+/** Settings → Colour: [value, name, swatch]. Sabancı blue is the default. */
+const ACCENTS = [['su', 'Sabancı blue', '#004c97'], ['teal', 'Teal', '#00706f'], ['green', 'Green', '#1d7234'],
+  ['purple', 'Purple', '#5a3bbf'], ['crimson', 'Crimson', '#b0103b'], ['orange', 'Orange', '#b84a00'], ['graphite', 'Graphite', '#2f3d4f']];
+
 function renderSettings() {
   const p = store.prefs;
   const courses = Object.keys(store.tts || {}).reduce((n, term) => n + ((store.tts[term].order || []).length), 0);
@@ -4897,6 +4901,8 @@ function renderSettings() {
     <section class="set-group">
       <h3>Appearance</h3>
       <div class="set-row"><span>Theme</span>${seg('theme', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], p.theme || 'auto')}</div>
+      <div class="set-row"><span>Colour</span><div class="swatches" data-setting="accent">${ACCENTS.map(([v, label, hex]) =>
+        `<button type="button" class="swatch" data-value="${v}" style="--sw:${hex}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${(p.accent || 'su') === v}"></button>`).join('')}</div></div>
     </section>
     <section class="set-group">
       <h3>Timetable</h3>
@@ -4930,6 +4936,7 @@ function openSettings() {
 
 function applySetting(name, value) {
   if (name === 'theme') { store.prefs.theme = value; applyTheme(); }
+  else if (name === 'accent') { store.prefs.accent = value; applyTheme(); }
   else if (name === 'orientation') store.prefs.orientation = value;
   else if (name === 'clock12') { store.prefs.clock12 = value === 'true'; applyClock(); }
   save();
@@ -5028,6 +5035,11 @@ function applyTheme() {
   applyClock();
   const mode = store.prefs.theme;
   document.documentElement.setAttribute('data-theme', mode === 'auto' ? '' : mode);
+  const accent = ACCENTS.some(([v]) => v === store.prefs.accent) ? store.prefs.accent : 'su';
+  if (accent === 'su') document.documentElement.removeAttribute('data-accent');
+  else document.documentElement.setAttribute('data-accent', accent);
+  const meta = document.querySelector('meta[name="theme-color"]');      // the phone's status bar matches the header
+  if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#004c97');
   const btn = $('#theme-btn');
   if (btn) {
     btn.innerHTML = icon(mode === 'dark' ? 'moon' : mode === 'light' ? 'sun' : 'robot');
