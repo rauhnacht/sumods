@@ -1215,9 +1215,12 @@ body.on-home footer { display: none; }
 .fp-card { padding: 10px; overflow: hidden; }
 .fp-scroll { overflow: auto; max-height: min(78vh, 900px); overscroll-behavior: contain; }
 .fp { position: relative; margin: 0 auto; }
-.fp-walls { position: absolute; inset: 0; background: var(--ink); opacity: .78; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; pointer-events: none; z-index: 1; }
+.fp-shell { fill: color-mix(in srgb, var(--ink) 6%, var(--surface)); }
+.fp-shell-line { fill: none; stroke: var(--ink); stroke-width: 3.4; stroke-linejoin: round; opacity: .85; pointer-events: none; }
+.fp-court { fill: var(--surface); stroke: var(--ink); stroke-width: 2; opacity: .9; }
 .fp svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.fp-room path { fill: color-mix(in srgb, var(--surface-2) 70%, var(--paper)); stroke: none; transition: fill .15s; }
+.fp-room path { fill: var(--surface); stroke: color-mix(in srgb, var(--ink) 70%, transparent); stroke-width: 1.6; stroke-linejoin: round; transition: fill .15s; }
+.fp-room .fp-hatch { stroke: none; }
 .fp-room { cursor: pointer; }
 .fp-room text { fill: var(--ink-2); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; font-family: inherit; }
 #fp-hatch line { stroke: color-mix(in srgb, var(--ink) 16%, transparent); stroke-width: 1.6; }

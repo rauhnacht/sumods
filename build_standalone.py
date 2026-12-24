@@ -39,17 +39,9 @@ def main():
     catalog_path = ROOT / "data" / "catalog.json"
 
     def maps_bundle():
-        """Floor maps, with each floor's wall drawing inlined so the file works offline."""
+        """Floor maps: plain vector outlines, so they travel in the bundle as they are."""
         p = ROOT / "data" / "maps.json"
-        if not p.exists():
-            return None
-        maps = json.loads(p.read_text(encoding="utf-8"))
-        for b in maps["buildings"]:
-            for f in b["floors"]:
-                img = ROOT / f["img"]
-                if img.exists():
-                    f["img"] = "data:image/png;base64," + base64.b64encode(img.read_bytes()).decode()
-        return maps
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
     bundle = {
         "programIndex": program_index,
         "programFiles": program_files,

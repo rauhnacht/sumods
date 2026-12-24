@@ -3370,8 +3370,8 @@ function renderRooms() {
 
 /* --------------------------------------------------------------- floor maps */
 
-/* Floor maps (tools/floorplans.py → data/maps.json + a wall drawing per floor): drawn from the evacuation
-   plans on the walls, with every room as an outline the page can light up. Rooms are named as in the
+/* Floor maps (tools/floorplans.py → data/maps.json): redrawn as clean vectors from the evacuation plans on
+   the walls — the building's outline, its courtyard and every room as a shape the page can light up. Rooms are named as in the
    schedule without the building ("G032" in FENS is "FENS G032"). */
 async function loadMaps() {
   if (App.maps !== undefined) return App.maps;
@@ -3481,12 +3481,12 @@ function renderMap() {
     </div>
     <div class="map-wrap">
       <div class="card fp-card"><div class="fp-scroll"><div class="fp" style="width:${m.zoom * 100}%;aspect-ratio:${f.w}/${f.h}">
-        <div class="fp-walls" style="-webkit-mask-image:url('${f.img}');mask-image:url('${f.img}')"></div>
-        <svg viewBox="0 0 ${f.w} ${f.h}" role="img" aria-label="${esc(`${b.id} ${f.name} plan`)}"><defs><pattern id="fp-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7"></line></pattern></defs>${rooms}</svg>
+        <svg viewBox="0 0 ${f.w} ${f.h}" role="img" aria-label="${esc(`${b.id} ${f.name} plan`)}"><defs><pattern id="fp-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7"></line></pattern></defs>
+          <path class="fp-shell" d="${f.outline}"></path><path class="fp-court" d="${f.court}"></path>${rooms}<path class="fp-shell-line" d="${f.outline}"></path></svg>
       </div></div></div>
       <aside class="card map-side" id="map-side">${mapSide(b, f, m.room)}</aside>
     </div>
-    <p class="gr-muted small-note">Drawn from the evacuation plans on each floor. Toilets, stairs and service rooms are left unnamed.</p>`;
+    <p class="gr-muted small-note">Redrawn from the evacuation plans on each floor; corridors are the shaded space between rooms. Toilets, stairs and service rooms are left out.</p>`;
   if (m.room && App.mapScroll) {
     App.mapScroll = false;
     const el = host.querySelector('.fp-room.on');
