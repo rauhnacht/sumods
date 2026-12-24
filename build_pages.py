@@ -169,7 +169,7 @@ def course_page(course: dict, term: str, term_name: str, updated: str, places: l
 <title>{e(course["code"])} {e(course["title"])} — Sabancı course schedule</title>
 <meta name="description" content="{e(meta_desc)}">
 <link rel="canonical" href="{e(url)}">
-<link rel="icon" href="../../icons/favicon.png">
+<link rel="icon" href="../../icons/favicon.png?v=2" type="image/png" sizes="64x64">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{e(course["code"])} {e(course["title"])} — Sabancı University">
 <meta property="og:description" content="{e(meta_desc)}">
@@ -237,7 +237,7 @@ def guide_shell(title: str, desc: str, url: str, depth: str, body: str) -> str:
 <title>{e(title)} — SUMods</title>
 <meta name="description" content="{e(desc)}">
 <link rel="canonical" href="{e(url)}">
-<link rel="icon" href="{depth}icons/favicon.png">
+<link rel="icon" href="{depth}icons/favicon.png?v=2" type="image/png" sizes="64x64">
 <meta property="og:type" content="article">
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(desc)}">
@@ -296,7 +296,7 @@ def index_page(courses: list[dict], term: str, term_name: str, updated: str, bas
 <title>Sabancı University courses, {e(term_name)} — SUMods</title>
 <meta name="description" content="Every course Sabancı University offers in {e(term_name)}: sections, meeting times, rooms, instructors and CRNs.">
 <link rel="canonical" href="{e(url)}">
-<link rel="icon" href="../icons/favicon.png">
+<link rel="icon" href="../icons/favicon.png?v=2" type="image/png" sizes="64x64">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap">
 <link rel="stylesheet" href="../app.css">
 <style>
