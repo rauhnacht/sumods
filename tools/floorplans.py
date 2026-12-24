@@ -4,7 +4,8 @@ Each building has a config in tools/floorplans/<building>.json and one photo per
 next to it. For every floor the config gives the four inner corners of the courtyard
 in the photo (so every floor lands on the same square and the floors line up), whether
 the sign was hung upside down relative to the others, and where each room is: a point
-inside it (the room is the space walled in around that point), a box or a polygon.
+inside it (the room is the space walled in around that point), a box or a polygon; a room
+(or a whole floor) can carry a "kind", such as "lab", which the map marks.
 
 Out come data/maps/<building>-<floor>.png, the walls as a transparent image the app
 tints to the theme, and data/maps.json with every room's outline and label spot.
@@ -28,6 +29,12 @@ def walls_of(rect, hatch):
     hsv = cv2.cvtColor(rect, cv2.COLOR_BGR2HSV)
     g = cv2.cvtColor(rect, cv2.COLOR_BGR2GRAY)
     w = (g < DARK).astype(np.uint8)
+    # green escape routes (and the olive lab hatching): green well above red and blue. They run along
+    # the corridors, so they don't split rooms, but they're left out of the drawing; the black walls
+    # they touch stay. (Taken out before tracing rooms too, they open walls where routes cross exits.)
+    px = rect.astype(np.int16)
+    green = ((px[..., 1] - (px[..., 0] + px[..., 2]) / 2 > 10) & (g < 170)).astype(np.uint8)
+    green = cv2.dilate(green, np.ones((3, 3), np.uint8))
     # diagonal hatching of the lab rooms: thin lines packed close together
     thick = cv2.morphologyEx(w, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     thin = w & (1 - thick)
@@ -38,7 +45,8 @@ def walls_of(rect, hatch):
     small = [i for i in range(1, n) if st[i, 4] < 260 and max(st[i, 2], st[i, 3]) < 40]
     w[np.isin(lab, small)] = 0
     ink = w.copy()
-    ink[(hsv[..., 1] > 90) & (hsv[..., 2] > 40)] = 0       # green escape routes, red signs
+    ink[(hsv[..., 1] > 90) & (hsv[..., 2] > 40)] = 0       # red signs
+    ink[(green > 0) & (g > 45)] = 0
     blue = ((hsv[..., 0] > 100) & (hsv[..., 0] < 130) & (hsv[..., 1] > 120)).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(blue, connectivity=8)
     pin = np.isin(lab, [i for i in range(1, n) if st[i, 4] > 300]).astype(np.uint8)
@@ -99,6 +107,8 @@ def build(name, debug=False):
             dt = cv2.distanceTransform(m, cv2.DIST_L2, 3)
             y, x = np.unravel_index(np.argmax(dt), dt.shape)
             out[rn] = {'d': d, 'c': [int(x - bx0), int(y - by0)], 'r': int(dt[y, x])}
+            kind = fl['rooms'][rn].get('kind', fl.get('kind'))
+            if kind: out[rn]['k'] = kind
         png = np.zeros((by1 - by0, bx1 - bx0, 4), np.uint8)
         png[..., 3] = ink[by0:by1, bx0:bx1] * 255
         png[..., 3] = cv2.GaussianBlur(png[..., 3], (3, 3), 0)

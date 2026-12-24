@@ -3424,6 +3424,12 @@ function roomToday(room) {
   return items.sort((a, b) => a.start - b.start);
 }
 
+/** A lab by the map (tools/floorplans config) or by the room booking system's category. */
+function roomIsLab(room, r) {
+  const info = App.bookings && App.bookings.rooms ? App.bookings.rooms[room] : null;
+  return (r && r.k === 'lab') || (info && info.cat === 'Laboratory');
+}
+
 /** 'busy' while something is on, 'free' for a room that's used for teaching or booked but empty now, '' otherwise. */
 function roomState(room) {
   const known = roomIndex().has(room) || (App.bookings && App.bookings.rooms && App.bookings.rooms[room]);
@@ -3448,9 +3454,9 @@ function renderMap() {
   const full = (name) => `${b.id} ${name}`;
   const rooms = Object.entries(f.rooms).map(([name, r]) => {
     const st = roomState(full(name));
-    const small = r.r < 9;
-    return `<g class="fp-room${st ? ` ${st}` : ''}${m.room === name ? ' on' : ''}" data-map-room="${esc(name)}" tabindex="-1">
-      <path d="${r.d}"></path>${small && m.room !== name ? '' : `<text x="${r.c[0]}" y="${r.c[1]}" style="font-size:${Math.max(7, Math.min(13, r.r * .85)).toFixed(1)}px">${esc(name)}</text>`}</g>`;
+    const small = r.r < 9, lab = roomIsLab(full(name), r);
+    return `<g class="fp-room${st ? ` ${st}` : ''}${lab ? ' lab' : ''}${m.room === name ? ' on' : ''}" data-map-room="${esc(name)}" tabindex="-1">
+      <path d="${r.d}"></path>${lab ? `<path class="fp-hatch" d="${r.d}"></path>` : ''}${small && m.room !== name ? '' : `<text x="${r.c[0]}" y="${r.c[1]}" style="font-size:${Math.max(7, Math.min(13, r.r * .85)).toFixed(1)}px">${esc(name)}</text>`}</g>`;
   }).join('');
   const q = App.mapQ || '';
   const hits = q ? mapSearch(q).slice(0, 10) : [];
@@ -3465,18 +3471,18 @@ function renderMap() {
         <input id="map-q" type="search" autocomplete="off" placeholder="Find a room, e.g. G032" aria-label="Find a room" value="${esc(q)}">
       </div>
     </div>
-    ${hits.length ? `<div class="map-hits">${hits.map((h) => `<button type="button" class="room-btn" data-map-go="${esc(h.b.id)}|${esc(h.f.id)}|${esc(h.name)}" aria-pressed="${h.name === m.room && h.f.id === f.id}">${esc(h.name)} <small>${esc(h.f.name)}</small></button>`).join('')}</div>`
+    ${hits.length ? `<div class="map-hits">${hits.map((h) => `<button type="button" class="room-btn" data-map-go="${esc(h.b.id)}|${esc(h.f.id)}|${esc(h.name)}" aria-pressed="${h.name === m.room && h.f.id === f.id}">${esc(h.name)} <small>${esc(h.f.name)}${roomIsLab(`${h.b.id} ${h.name}`, h.f.rooms[h.name]) ? ' · Lab' : ''}</small></button>`).join('')}</div>`
       : q ? '<p class="gr-muted small-note">No room by that name on the maps.</p>' : ''}
     <div class="map-bar">
       <div class="seg" role="group" aria-label="Floor">${b.floors.map((x) => `<button type="button" class="chip-btn" data-map-floor="${esc(x.id)}" aria-pressed="${x.id === f.id}" title="${esc(x.name)}">${esc(x.id)}</button>`).join('')}</div>
       <span class="map-floor-name">${esc(f.name)}</span>
-      <span class="map-legend"><i class="lg busy"></i>In use now <i class="lg free"></i>Free now <i class="lg"></i>Other</span>
+      <span class="map-legend"><i class="lg busy"></i>In use now <i class="lg free"></i>Free now <i class="lg"></i>Other <i class="lg lab"></i>Lab</span>
       <span class="map-zoom"><button type="button" class="icon-btn" data-map-zoom="-1" aria-label="Zoom out">−</button><button type="button" class="icon-btn" data-map-zoom="1" aria-label="Zoom in">+</button></span>
     </div>
     <div class="map-wrap">
       <div class="card fp-card"><div class="fp-scroll"><div class="fp" style="width:${m.zoom * 100}%;aspect-ratio:${f.w}/${f.h}">
         <div class="fp-walls" style="-webkit-mask-image:url('${f.img}');mask-image:url('${f.img}')"></div>
-        <svg viewBox="0 0 ${f.w} ${f.h}" role="img" aria-label="${esc(`${b.id} ${f.name} plan`)}">${rooms}</svg>
+        <svg viewBox="0 0 ${f.w} ${f.h}" role="img" aria-label="${esc(`${b.id} ${f.name} plan`)}"><defs><pattern id="fp-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7"></line></pattern></defs>${rooms}</svg>
       </div></div></div>
       <aside class="card map-side" id="map-side">${mapSide(b, f, m.room)}</aside>
     </div>
@@ -3500,7 +3506,8 @@ function mapSide(b, f, name) {
   const known = roomIndex().has(room) || !!info;
   const status = !known ? '' : nowIt ? `<p class="map-now busy">In use until ${esc(hhmm(nowIt.end))} — ${esc(nowIt.title)}</p>`
     : next ? `<p class="map-now free">Free until ${esc(hhmm(next.start))}</p>` : '<p class="map-now free">Free for the rest of the day</p>';
-  return `<h3>${esc(room)}</h3><p class="cat-sub">${esc(f.name)}${facts ? ` · ${esc(facts)}` : ''}</p>${status}
+  const lab = roomIsLab(room, f.rooms[name]);
+  return `<h3>${esc(room)}${lab ? ' <span class="map-tag">Lab</span>' : ''}</h3><p class="cat-sub">${esc(f.name)}${facts ? ` · ${esc(facts)}` : ''}</p>${status}
     ${items.length ? `<h4>Today</h4><ul class="map-today">${items.map((it) => `<li class="${it === nowIt ? 'now' : it.end <= min ? 'past' : ''}"><span class="nw">${esc(hhmm(it.start))}–${esc(hhmm(it.end))}</span> <b>${esc(it.title)}</b>${it.by ? ` <span class="gr-muted">· ${esc(it.by)}</span>` : ''}</li>`).join('')}</ul>`
       : known ? '<p class="gr-muted">Nothing on today.</p>' : '<p class="gr-muted">No classes or bookings listed for this room.</p>'}
     ${known ? `<button type="button" class="btn" data-map-week="${esc(room)}">See its week</button>` : ''}`;

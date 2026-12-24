@@ -1213,6 +1213,11 @@ body.on-home footer { display: none; }
 .fp-room path { fill: color-mix(in srgb, var(--surface-2) 70%, var(--paper)); stroke: none; transition: fill .15s; }
 .fp-room { cursor: pointer; }
 .fp-room text { fill: var(--ink-2); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; font-family: inherit; }
+#fp-hatch line { stroke: color-mix(in srgb, var(--ink) 16%, transparent); stroke-width: 1.6; }
+.fp-room .fp-hatch { fill: url(#fp-hatch); pointer-events: none; }
+.fp-room.on .fp-hatch { display: none; }
+.map-legend .lg.lab { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--ink) 22%, transparent) 0 1.5px, var(--surface-2) 1.5px 5px); }
+.map-tag { display: inline-block; vertical-align: 3px; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--rule-2); color: var(--ink-2); }
 .fp-room.free path { fill: color-mix(in srgb, var(--ok) 20%, var(--surface)); }
 .fp-room.busy path { fill: color-mix(in srgb, var(--clash) 22%, var(--surface)); }
 .fp-room.free text { fill: color-mix(in srgb, var(--ok) 75%, var(--ink)); }
