@@ -126,6 +126,7 @@ a { color: var(--accent); }
 
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: -.015em; font-size: 17px; }
 .brand svg { display: block; }
+.brand-mark { display: block; width: 32px; height: 32px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); }
 .brand span { font-stretch: 88%; }
 
 .tabs { display: none; gap: 2px; margin-left: 6px; }
