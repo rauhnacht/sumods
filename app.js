@@ -6443,7 +6443,14 @@ window.addEventListener('error', (e) => {
   try { toast('Part of SUMods failed to load — refresh with Cmd+Shift+R (Ctrl+F5 on Windows).', { timeout: 12000 }); } catch { /* toast not ready */ }
 });
 
+/** Around New Year (15 December – 10 January, Istanbul time) the logo's cat wears a Santa hat now and then. */
+function festive() {
+  const md = istanbulToday().slice(5);
+  return md >= '12-15' || md <= '01-10';
+}
+
 async function boot() {
+  document.documentElement.classList.toggle('festive', festive());
   loadStore();
   applyTheme();
   bindEvents();
