@@ -702,6 +702,20 @@ async function plansTest() {
   check('the Guides tab lists guides and opens one at #guide/<slug>', gCards >= 3 && await p.locator('.guide h1').count() === 1
     && (await p.evaluate(() => location.hash)).startsWith('#guide/'), `${gCards}`);
   await p.click('[data-guide-back]'); await p.waitForTimeout(100);
+  // floor maps: floors, search, a room's day, the way to its week and back
+  await p.click('#tools-btn'); await p.click('#tools-pop [data-view="map"]'); await p.waitForSelector('#map-body .fp-room');
+  const mapRooms = await p.locator('#map-body .fp-room').count();
+  await p.click('[data-map-floor="2"]'); await p.waitForTimeout(100);
+  const f2 = await p.locator('.fp-room[data-map-room="2019"]').count();
+  await p.fill('#map-q', 'G032'); await p.waitForTimeout(150);
+  check('the map draws a floor, switches floors and finds a room by name', mapRooms > 30 && f2 === 1
+    && await p.getAttribute('[data-map-floor="G"]', 'aria-pressed') === 'true' && await p.locator('.fp-room.on[data-map-room="G032"]').count() === 1
+    && /FENS G032/.test(await p.textContent('#map-side')) && await p.evaluate(() => location.hash) === '#map/FENS/G032', `${mapRooms} ${f2}`);
+  await p.click('[data-map-week]'); await p.waitForTimeout(200);
+  const toWeek = await p.evaluate(() => store.view === 'rooms' && App.room === 'FENS G032');
+  await p.click('[data-map-show]'); await p.waitForTimeout(200);
+  check('a mapped room links to its week in Rooms, and Rooms links back to the map', toWeek && await p.evaluate(() => store.view) === 'map'
+    && await p.locator('.fp-room.on[data-map-room="G032"]').count() === 1);
   await p.click('#brand'); await p.waitForTimeout(200);
   check('the brand opens the home page with stats', !(await p.isHidden('#view-home')) && /Courses/.test(await p.textContent('.home-stats')));
   await p.click('.home-cta [data-go="timetable"]'); await p.waitForTimeout(150);

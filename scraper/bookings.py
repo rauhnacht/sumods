@@ -72,12 +72,13 @@ def parse_rooms(page: str) -> list[dict]:
             continue
         c = cells(row)
         b, r = html.unescape(link.group(1)), html.unescape(link.group(2))
-        cap = next((int(x) for x in c if re.fullmatch(r"\d{1,4}", x)), None)
         try:
             i = c.index(r)
             desc, cat = c[i + 1], c[i + 2]
         except (ValueError, IndexError):
-            desc, cat = "", ""
+            i, desc, cat = -1, "", ""
+        # the capacity is the number after the room's own cells (a room can be named "1033" too)
+        cap = next((int(x) for x in c[i + 1:] if re.fullmatch(r"\d{1,4}", x) and x != r), None)
         rooms[f"{b} {r}"] = {"b": b, "r": r, "desc": desc, "cat": cat, "cap": cap}
     return list(rooms.values())
 

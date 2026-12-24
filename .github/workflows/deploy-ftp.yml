@@ -82,3 +82,4 @@ jobs:
             **/scraper/tests/**
             **/node_modules/**
             **/dist/**
+            **/tools/**

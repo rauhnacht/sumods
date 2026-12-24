@@ -7,6 +7,7 @@ Bundle index.html + app.css + app.js + data/ into one self-contained file
   python build_standalone.py --terms 202601  # just one term
 """
 import argparse
+import base64
 import json
 from pathlib import Path
 
@@ -36,6 +37,19 @@ def main():
     overrides_path = programs_dir / "overrides.json"
     program_overrides = json.loads(overrides_path.read_text(encoding="utf-8")) if overrides_path.exists() else None
     catalog_path = ROOT / "data" / "catalog.json"
+
+    def maps_bundle():
+        """Floor maps, with each floor's wall drawing inlined so the file works offline."""
+        p = ROOT / "data" / "maps.json"
+        if not p.exists():
+            return None
+        maps = json.loads(p.read_text(encoding="utf-8"))
+        for b in maps["buildings"]:
+            for f in b["floors"]:
+                img = ROOT / f["img"]
+                if img.exists():
+                    f["img"] = "data:image/png;base64," + base64.b64encode(img.read_bytes()).decode()
+        return maps
     bundle = {
         "programIndex": program_index,
         "programFiles": program_files,
@@ -49,6 +63,7 @@ def main():
         "catalog": json.loads(catalog_path.read_text(encoding="utf-8")) if catalog_path.exists() else None,
         "bookings": json.loads((ROOT / "data" / "bookings.json").read_text(encoding="utf-8"))
                     if (ROOT / "data" / "bookings.json").exists() else None,
+        "maps": maps_bundle(),
         "guides": json.loads((ROOT / "data" / "guides.json").read_text(encoding="utf-8"))
                   if (ROOT / "data" / "guides.json").exists() else None,
         "programs": json.loads(programs_path.read_text(encoding="utf-8")).get("programs", [])
