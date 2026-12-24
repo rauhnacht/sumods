@@ -5739,7 +5739,8 @@ function renderHome() {
     <h2 class="home-h2">Everything for the term</h2>
     <section class="home-feats">${HOME_FEATURES.map(([view, ic, title, text]) => `<button type="button" class="home-feat" data-go="${view}"${title === 'Optimiser' ? ' data-open="arrange"' : ''}>
       <span class="home-ic">${icon(ic)}</span><b>${esc(title)}</b><span>${esc(text)}</span></button>`).join('')}</section>
-    <p class="home-foot">Course data from Sabancı University's public BannerWeb pages · not affiliated with Sabancı University</p>`;
+    <p class="home-foot">Course data from Sabancı University's public BannerWeb pages · not affiliated with Sabancı University
+      <span class="credits">made by egetarik and claude<br>❤️ tuuulin</span></p>`;
   const grid = $('#home-grid');
   renderGrid(grid, homeBlocks().blocks, { orientation: 'v' });
   renderTour(App.tourAt || 0);
