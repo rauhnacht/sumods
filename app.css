@@ -348,7 +348,7 @@ button.plan-item:hover { background: var(--surface-2); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .blk .b-where { display: block; font-stretch: 78%; opacity: .72; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.blk.short .b-where { display: none; }
+.blk.short .b-where, .blk .b-hide { display: none; }
 .blk.tiny .b-grp, .blk.tiny .b-where { display: none; }
 .blk.clash { box-shadow: inset 4px 0 0 var(--clash), inset 0 0 0 2px var(--clash), 0 1px 3px rgba(19, 33, 60, .1); }
 .blk.dim { opacity: .4; }

@@ -969,9 +969,24 @@ function blockBody(b, size) {
   const group = p.showGroup !== false && b.group && b.group !== '0' ? `<span class="b-grp">${esc(b.group)}</span>` : '';
   const where = p.showRoom !== false && b.where ? `<span class="b-where">${esc(b.where)}</span>` : '';
   const people = b.sec && b.sec.people ? b.sec.people : [];
-  const who = p.showInstructor && people.length ? `<span class="b-where">${esc(people[0])}</span>` : '';
+  const who = p.showInstructor && people.length ? `<span class="b-where b-who">${esc(people[0])}</span>` : '';
   const label = `${b.code} ${b.group}, ${DAYS_FULL[b.day]} ${hhmm(b.start)} to ${hhmm(b.end)}${b.where ? `, ${b.where}` : ''}`;
   return { cls, inner: `${tag}<span class="b-code">${esc(b.code)}</span>${group}${where}${who}`, label: `${b.kind2 ? `${b.kind2}: ` : ''}${label}` };
+}
+
+/** After drawing: in any block whose lines run past its bottom edge, hide lines from the end
+   (instructor, then room, then group) until the rest fits, so nothing shows half cut off. */
+function fitBlocks(host) {
+  const order = ['.b-who', '.b-where', '.b-grp'];
+  host.querySelectorAll('.blk:not(.ghost)').forEach((el) => {
+    const bottom = el.getBoundingClientRect().bottom - 2;
+    const over = () => [...el.children].some((c) => c.offsetParent !== null && c.getBoundingClientRect().bottom > bottom);
+    for (const sel of order) {
+      if (!over()) return;
+      const parts = [...el.querySelectorAll(sel)].filter((c) => c.offsetParent !== null);
+      for (const c of parts.reverse()) { c.classList.add('b-hide'); if (!over()) return; }
+    }
+  });
 }
 
 function renderGrid(host, blocks, opts = {}) {
@@ -1031,7 +1046,7 @@ function renderGrid(host, blocks, opts = {}) {
         const h = (b.end - b.start) * ppm;
         const colPx = (width - 46) / days.length / lanes;
         const size = [];
-        if (h < 46) size.push('short');
+        if (h < 46) size.push('short');                  // lines that still don't fit are dropped by fitBlocks
         if (h < 30 || colPx < 52) size.push('tiny');
         else if (colPx < 78) size.push('short');
         if (colPx < 100) size.push('narrow');          // no room for the LEC / REC tag beside the code
@@ -1047,6 +1062,7 @@ function renderGrid(host, blocks, opts = {}) {
   }
 
   host.innerHTML = `<div class="tt-scroll">${html.join('')}</div>`;
+  fitBlocks(host);
   if (opts.empty) {
     const wrap = document.createElement('div');
     wrap.className = 'tt-empty';
