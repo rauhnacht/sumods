@@ -3469,7 +3469,10 @@ function canonRoom(place) {
 function roomShown(room) {
   const b = buildingOf(room);
   if (ROOM_HIDDEN_BUILDINGS.has(b)) return false;
-  return ROOM_KEEP[b] ? ROOM_KEEP[b]().has(room) : true;
+  if (ROOM_KEEP[b]) return ROOM_KEEP[b]().has(room);
+  // FENS is full of research labs: only the ones with a class this term are rooms a student looks for
+  const info = b === 'FENS' && App.bookings && App.bookings.rooms ? App.bookings.rooms[room] : null;
+  return !info || info.cat !== 'Laboratory' || roomIndex().has(room);
 }
 
 /** Room name → its classes from the schedule; a shared place ("ALT 202 / FMAN G013") counts for both rooms. */

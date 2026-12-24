@@ -691,6 +691,12 @@ async function plansTest() {
   check('the home tour shows a drawn week and steps through', c1.startsWith('1 /') && (await p.textContent('.tour-count')).startsWith('2 /') && await p.locator('.tour-blk').count() > 4);
   // rooms: other bookings from the room system, when the file has any for the room
   const bkRoom = await p.evaluate(async () => { await loadBookings(); const b = App.bookings && App.bookings.bookings.find((x) => /^[A-Z]/.test(x.id)); return b ? b.room : null; });
+  const fens = await p.evaluate(() => {
+    const keep = App.bookings;
+    App.bookings = { rooms: { 'FENS 2068': { cat: 'Laboratory' }, 'FENS X1': { cat: 'Classroom' }, 'FENS 1033': { cat: 'Laboratory' } }, bookings: [], events: {} };
+    const out = roomList().filter((r) => r.startsWith('FENS ')); App.bookings = keep; return { has: ['FENS 2068', 'FENS X1', 'FENS 1033'].map((r) => out.includes(r)), taught: roomIndex().has('FENS 1033') };
+  });
+  check('Rooms leaves out FENS labs without a class this term, and keeps the classrooms', !fens.has[0] && fens.has[1] && fens.has[2] === fens.taught, JSON.stringify(fens));
   if (bkRoom) {
     await p.evaluate((r) => { App.room = r; App.roomWeek = null; setView('rooms'); }, bkRoom); await p.waitForTimeout(300);
     check('a room lists its week picker and the grid renders', await p.locator('[data-room-week]').count() >= 1 && await p.locator('#room-grid .tt').count() === 1, bkRoom);
