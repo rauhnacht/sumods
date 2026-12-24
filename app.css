@@ -1252,3 +1252,5 @@ body.on-home footer { display: none; }
   .map-zoom { margin-left: auto; }
   .fp-card { padding: 6px; }
 }
+
+footer .credits { display: block; margin-top: 10px; }
