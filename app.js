@@ -919,6 +919,10 @@ function axisRange(blocks) {
   blocks.forEach((b) => { start = Math.min(start, b.start); end = Math.max(end, b.end); });
   start = 40 + 60 * Math.floor((start - 40) / 60);
   end = 40 + 60 * Math.ceil((end - 40) / 60);
+  if (store.prefs.fullDay === false && blocks.length) {          // Table settings: stop at the last class
+    end = 40 + 60 * Math.ceil((Math.max(...blocks.map((b) => b.end)) - 40) / 60);
+    return [start, Math.max(end, start + 6 * 60)];
+  }
   return [Math.min(start, DAY_START), Math.max(end, DAY_END)];
 }
 
@@ -959,25 +963,42 @@ function laneLayout(blocks, clustered) {
 const TYPE_TAG = { Lecture: 'LEC', Recitation: 'REC', Lab: 'LAB', Discussion: 'DIS', Seminar: 'SEM', Studio: 'STU', Project: 'PRJ', Workshop: 'WSH' };
 const typeTag = (label) => (label ? TYPE_TAG[label] || label.slice(0, 3).toUpperCase() : '');
 
+/** What a class block can show: [pref, name in Table settings, on by default, its text for a block]. The course code always shows. */
+const BLOCK_PARTS = [
+  ['showType', 'Type', true, (b) => typeTag(b.kind2)],
+  ['showGroup', 'Section', true, (b) => (b.group && b.group !== '0' ? b.group : '')],
+  ['showRoom', 'Room', true, (b) => b.where || ''],
+  ['showTime', 'Time', false, (b) => `${clock(b.start)}–${clock(b.end)}`],
+  ['showInstructor', 'Instructor', false, (b) => (b.sec && b.sec.people ? b.sec.people[0] : '') || ''],
+  ['showTitle', 'Course title', false, (b) => (b.sec && b.sec.course ? b.sec.course.title : '') || ''],
+  ['showCrn', 'CRN', false, (b) => (b.sec ? b.sec.crn : '')],
+];
+const showsPart = (key) => store.prefs[key] ?? (BLOCK_PARTS.find((x) => x[0] === key) || [])[2];
+/** Lines asked for beyond the usual code and room: rows and columns grow by these so they have somewhere to go. */
+const extraLines = () => ['showTime', 'showInstructor', 'showTitle', 'showCrn'].filter(showsPart).length;
+
+/** Appearance → "Colour by class type": a fixed colour per kind, instead of one per course. */
+const TYPE_COLOR = { LEC: 0, REC: 1, LAB: 2, DIS: 4, SEM: 5, STU: 6, PRJ: 7, WSH: 3 };
+const byType = () => store.prefs.colorBy === 'type';
+const blockColor = (b) => (byType() && b.kind2 ? TYPE_COLOR[typeTag(b.kind2)] ?? 6 : b.color);
+
 function blockBody(b, size) {
-  const part = b.kind === 'custom' ? '' : b.type ? 'sub' : 'lec';   // lecture vs recitation/lab shade
-  const lab = b.kind !== 'custom' && /^lab/i.test(b.kind2 || '') ? 'lab' : '';
+  const part = b.kind === 'custom' || byType() ? '' : b.type ? 'sub' : 'lec';   // lecture vs recitation/lab shade
+  const lab = b.kind !== 'custom' && !byType() && /^lab/i.test(b.kind2 || '') ? 'lab' : '';
   const faded = b.kind2 && b.kind === 'sel' && (store.prefs.fade || []).includes(typeTag(b.kind2)) ? 'faded' : '';
-  const cls = ['blk', `c${b.color}`, part, lab, faded, b.cls || ''].concat(size).filter(Boolean).join(' ');
-  const p = store.prefs;
-  const tag = p.showType !== false && b.kind2 && b.kind !== 'ghost' ? `<span class="b-type">${esc(typeTag(b.kind2))}</span>` : '';
-  const group = p.showGroup !== false && b.group && b.group !== '0' ? `<span class="b-grp">${esc(b.group)}</span>` : '';
-  const where = p.showRoom !== false && b.where ? `<span class="b-where">${esc(b.where)}</span>` : '';
-  const people = b.sec && b.sec.people ? b.sec.people : [];
-  const who = p.showInstructor && people.length ? `<span class="b-where b-who">${esc(people[0])}</span>` : '';
+  const cls = ['blk', `c${blockColor(b)}`, part, lab, faded, b.cls || ''].concat(size).filter(Boolean).join(' ');
+  const text = Object.fromEntries(BLOCK_PARTS.map(([key, , , get]) => [key, showsPart(key) ? get(b) : '']));
+  const line = (key, extra) => (text[key] ? `<span class="b-where${extra ? ` ${extra}` : ''}">${esc(text[key])}</span>` : '');
+  const tag = text.showType && b.kind !== 'ghost' ? `<span class="b-type">${esc(text.showType)}</span>` : '';
+  const group = text.showGroup ? `<span class="b-grp">${esc(text.showGroup)}</span>` : '';
   const label = `${b.code} ${b.group}, ${DAYS_FULL[b.day]} ${hhmm(b.start)} to ${hhmm(b.end)}${b.where ? `, ${b.where}` : ''}`;
-  return { cls, inner: `${tag}<span class="b-code">${esc(b.code)}</span>${group}${where}${who}`, label: `${b.kind2 ? `${b.kind2}: ` : ''}${label}` };
+  return { cls, inner: `${size.includes('row') ? `<span class="b-code">${esc(b.code)}</span>${tag}` : `${tag}<span class="b-code">${esc(b.code)}</span>`}${group}${line('showTitle', 'b-title')}${line('showRoom')}${b.kind === 'ghost' ? '' : line('showTime', 'b-time')}${line('showInstructor', 'b-who')}${line('showCrn', 'b-crn')}`, label: `${b.kind2 ? `${b.kind2}: ` : ''}${label}` };
 }
 
 /** After drawing: in any block whose lines run past its bottom edge, hide lines from the end
-   (instructor, then room, then group) until the rest fits, so nothing shows half cut off. */
+   (CRN, title, instructor, time, then room, then group) until the rest fits, so nothing shows half cut off. */
 function fitBlocks(host) {
-  const order = ['.b-who', '.b-where', '.b-grp'];
+  const order = ['.b-crn', '.b-title', '.b-who', '.b-time', '.b-where', '.b-grp'];
   host.querySelectorAll('.blk:not(.ghost)').forEach((el) => {
     const bottom = el.getBoundingClientRect().bottom - 2;
     const over = () => [...el.children].some((c) => c.offsetParent !== null && c.getBoundingClientRect().bottom > bottom);
@@ -1007,7 +1028,7 @@ function renderGrid(host, blocks, opts = {}) {
 
   if (orientation === 'h') {
     const hourPx = Math.max(56, (width - 46) / hours);   // 08:40–19:40 fits from ~680px; narrower scrolls
-    html.push(`<div class="tt tt-h" style="--hours:${hours}">`);
+    html.push(`<div class="tt tt-h" style="--hours:${hours};--extra:${extraLines()}">`);
     html.push('<div class="tt-row"><div></div><div class="tt-axis">');
     for (let t = startMin; t <= endMin; t += 60) {
       html.push(`<span class="tt-tick" style="left:${((t - startMin) / span) * 100}%">${clock(t)}</span>`);
@@ -1020,18 +1041,18 @@ function renderGrid(host, blocks, opts = {}) {
       html.push(`<div class="tt-track" style="--lanes:${lanes}">`);
       for (const { block: b, lane } of items) {
         const px = ((b.end - b.start) / 60) * hourPx;
-        const size = px < 62 ? ['tiny'] : px < 104 ? ['short'] : [];
+        const size = px < 62 ? ['tiny'] : px < 104 ? ['short', 'row'] : [];
         const { cls, inner, label } = blockBody(b, size);
         html.push(`<button type="button" class="${cls}" data-block="${esc(b.id)}" aria-label="${esc(label)}"
           style="left:${((b.start - startMin) / span) * 100}%;width:${((b.end - b.start) / span) * 100}%;
-          top:calc(var(--lane) * ${lane} + 3px);height:calc(var(--lane) - 6px)">${inner}</button>`);
+          top:calc(var(--lane-h) * ${lane} + 3px);height:calc(var(--lane-h) - 6px)">${inner}</button>`);
       }
       if (showNow && day === now.day) html.push(`<div class="now-line" style="left:${((now.min - startMin) / span) * 100}%"></div>`);
       html.push('</div></div>');
     }
     html.push('</div>');
   } else {
-    const ppm = (width < 520 ? 0.92 : width >= 760 ? 1 : 0.9) * ({ compact: 0.8, large: 1.2 }[store.prefs.tableSize] || 1);
+    const ppm = (width < 520 ? 0.92 : width >= 760 ? 1 : 0.9) * ({ compact: 0.8, large: 1.2 }[store.prefs.tableSize] || 1) + 0.16 * extraLines();
     html.push(`<div class="tt tt-v" style="--days:${days.length};--mins:${span};--ppm:${ppm}">`);
     html.push('<div class="tt-vhead"><div></div>');
     days.forEach((d) => html.push(`<div class="tt-vname${d === now.day && opts.nowLine ? ' today' : ''}">${DAYS[d]}</div>`));
@@ -1164,6 +1185,7 @@ function renderTimetable() {
   renderRegDays();
   renderFinals();
   renderCourseList(raw.pairs);
+  renderSideExtras();
 }
 
 /** Which day of registration a course opens for the student's programme(s). */
@@ -1422,7 +1444,7 @@ function renderLegend(blocks) {
   const kinds = new Map();
   blocks.forEach((b) => {
     if (b.kind === 'custom') kinds.set('Your events', 'custom');
-    else if (b.kind2) kinds.set(b.kind2, !b.type ? 'lec' : /^lab/i.test(b.kind2) ? 'lab' : 'sub');
+    else if (b.kind2) kinds.set(b.kind2, byType() ? `typed c${blockColor(b)}` : !b.type ? 'lec' : /^lab/i.test(b.kind2) ? 'lab' : 'sub');
   });
   host.innerHTML = kinds.size > 1 || [...kinds.values()].some((v) => v !== 'lec')
     ? [...kinds.entries()].map(([label, cls]) => `<span><i class="lg-sw ${cls}"></i>${esc(cls === 'custom' ? label : `${typeTag(label)} · ${label}`)}</span>`).join('')
@@ -1458,23 +1480,64 @@ function renderSummary(pairs) {
   if (pairs.length) stats.push(`<span class="stat warn">${pairs.length} clash${pairs.length === 1 ? '' : 'es'}</span>`);
   $('#summary').innerHTML = stats.join('');
 
+  $('#side-n').textContent = codes.length || '';
+  renderToolbar(codes.length || customEvents().length);
+  renderPlanPick();
+}
+
+const toolbarOpen = () => store.prefs.toolbarOpen ?? window.innerWidth >= 760;
+const panelBelow = () => store.prefs.panel === 'below';
+
+/** The bar above the grid: plan and CRNs always show, the rest folds away behind the last button. */
+function renderToolbar(any) {
+  const open = toolbarOpen();
   const canShare = location.protocol === 'http:' || location.protocol === 'https:';
-  const tool = (id, ic, label, extra = '') => `<button class="tool-btn${extra}" id="${id}" type="button" title="${esc(label)}" aria-label="${esc(label)}">${icon(ic)}<span class="tool-label">${esc(label)}</span></button>`;
-  const any = codes.length || customEvents().length;
+  const tool = (id, ic, label, attrs = '', cls = '') => `<button class="tool-btn${cls}"${id ? ` id="${id}"` : ''} type="button" title="${esc(label)}" aria-label="${esc(label)}"${attrs}>${icon(ic)}</button>`;
+  const lay = (o, ic, label) => tool('', ic, label, ` data-orientation="${o}" aria-pressed="${orientation() === o}"`);
+  const sep = '<span class="tool-sep"></span>';
+  $('#crn-slot').innerHTML = `<button class="btn${any ? ' primary' : ''} small" id="act-crn" type="button">${icon('list')}<span>${any ? 'CRNs' : 'Paste CRNs'}</span></button>`;
+  $('#actions').hidden = !open;
   $('#actions').innerHTML = [
-    any ? `<button class="btn primary small" id="act-crn" type="button">${icon('list')}<span>CRNs</span></button>`
-      : `<button class="btn small" id="act-crn" type="button">${icon('list')}<span>Paste CRNs</span></button>`,
-    '<span class="tool-sep"></span>',
     any ? tool('act-arrange', 'wand', 'Optimiser') : '',
     tool('act-finder', 'search', 'Course finder'),
     tool('act-event', 'plus', 'Add an event'),
-    any ? '<span class="tool-sep"></span>' : '',
+    any ? sep : '',
     any ? tool('act-export', 'calendar', 'Add to calendar') : '',
     any ? tool('act-image', 'image', 'Save as image') : '',
     any && canShare ? tool('act-share', 'link', 'Copy share link') : '',
-    any ? tool('act-clear', 'trash', 'Clear this plan', ' danger') : '',
+    any ? tool('act-clear', 'trash', 'Clear this plan', '', ' danger') : '',
+    sep,
+    lay('h', 'rows', 'Rows: one line per day'),
+    lay('v', 'columns', 'Columns: days side by side'),
+    tool('act-panel', panelBelow() ? 'panel-side' : 'panel-below', panelBelow() ? 'Put the panel beside the timetable' : 'Put the panel under the timetable', '', ' wide-only'),
+    sep,
+    tool('act-table', 'sliders', 'Table settings'),
+    tool('act-look', 'palette', 'Appearance'),
   ].filter(Boolean).join('');
-  renderPlanPick();
+  const toggle = $('#tb-toggle');
+  const label = open ? 'Hide the toolbar' : 'Show the toolbar';
+  toggle.innerHTML = icon(open ? 'close' : 'tools');
+  toggle.title = label;
+  toggle.setAttribute('aria-label', label);
+  toggle.setAttribute('aria-expanded', String(open));
+  $('#tt-toolbar').classList.toggle('open', open);
+  $('#tt-layout').classList.toggle('below', panelBelow());
+}
+
+/** The panel's own events and optimiser sections. */
+function renderSideExtras() {
+  const events = customEvents();
+  $('#side-ev-n').textContent = events.length || '';
+  $('#side-events').innerHTML = `${events.length ? `<div class="events-list">${events.map((ev) => `
+    <button type="button" class="event-row c${ev.color ?? 7}" data-event="${esc(ev.id)}">
+      <span class="final-code">${esc(ev.title)}</span>
+      <span>${esc(DAYS[ev.day])} ${esc(hhmm(ev.start))}–${esc(hhmm(ev.end))}</span>
+      <span class="final-where">${esc(ev.place || '')}</span>
+    </button>`).join('')}</div>` : ''}
+    <button type="button" class="side-add" data-new-event>${icon('plus')} Add an event</button>`;
+  $('#side-opt').innerHTML = `<p class="cat-sub">Tries every section combination of your courses. Start from one of these, or set your own rules.</p>
+    <div class="side-chips">${OPT_PRESETS.map(([key, label]) => `<button type="button" class="chip-btn" data-opt-preset="${key}">${esc(label)}</button>`).join('')}</div>
+    <button type="button" class="side-add" data-opt-preset="">${icon('wand')} Open the optimiser</button>`;
 }
 
 /* ------------------------------------------------------------- plans (several timetables a term) */
@@ -1580,15 +1643,7 @@ function sectionOptionLabel(sec) {
 function renderCourseList(rawPairs) {
   const host = $('#course-list');
   const t = tt();
-  const events = customEvents();
-  const eventsHTML = events.length ? `<div class="events-list"><h3 class="side-head">Your events</h3>${events.map((ev) => `
-    <button type="button" class="event-row c${ev.color ?? 7}" data-event="${esc(ev.id)}">
-      <span class="final-code">${esc(ev.title)}</span>
-      <span>${esc(DAYS[ev.day])} ${esc(hhmm(ev.start))}–${esc(hhmm(ev.end))}</span>
-      <span class="final-where">${esc(ev.place || '')}</span>
-    </button>`).join('')}</div>` : '';
   if (!t.order.length) {
-    if (eventsHTML) { host.innerHTML = eventsHTML; return; }
     host.innerHTML = '<p class="empty-note">Courses you add show up here with their sections and CRNs.</p>';
     return;
   }
@@ -1699,6 +1754,14 @@ function icon(name) {
     copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M11 5V3.8A1.3 1.3 0 009.7 2.5H3.8a1.3 1.3 0 00-1.3 1.3v5.9A1.3 1.3 0 003.8 11H5"/>',
     chevron: '<path d="M4 6l4 4 4-4"/>',
     check: '<path d="M3 8.5l3 3 7-7"/>',
+    rows: '<rect x="2" y="2.8" width="12" height="4.2" rx="1.2"/><rect x="2" y="9" width="12" height="4.2" rx="1.2"/>',
+    columns: '<rect x="2.3" y="2.5" width="3" height="11" rx="1"/><rect x="6.5" y="2.5" width="3" height="11" rx="1"/><rect x="10.7" y="2.5" width="3" height="11" rx="1"/>',
+    'panel-below': '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 9.5h12"/>',
+    'panel-side': '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10 2.5v11"/>',
+    sliders: '<path d="M2 5h6.5M12 5h2M2 11h2M7.5 11H14"/><circle cx="10.2" cy="5" r="1.7"/><circle cx="5.7" cy="11" r="1.7"/>',
+    palette: '<path d="M8 2a6 6 0 100 12c1.1 0 1.5-.8 1.2-1.6-.4-1 .2-2 1.3-2h1.6c1.1 0 1.9-.8 1.9-2C14 4.7 11.4 2 8 2z"/><path d="M5 8.4v.1M6 5.4v.1M9.3 4.6v.1M11.5 6.8v.1"/>',
+    tools: '<path d="M10.2 2.6a3.5 3.5 0 00-3.9 4.8L2.6 11.1a1.6 1.6 0 002.3 2.3l3.7-3.7a3.5 3.5 0 004.8-3.9l-2 2-2-.6-.6-2z"/>',
+    refresh: '<path d="M13 8a5 5 0 11-1.6-3.7M13 2.5v2.8h-2.8"/>',
     edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
   };
   return `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"
@@ -3787,6 +3850,23 @@ function optionSummary(stats) {
   return bits;
 }
 
+const OPT_PRESETS = [['friday', 'Fridays off'], ['late', 'No early starts'], ['days', 'Fewer days'], ['lunch', 'Lunch free']];
+
+/** Opens the optimiser; a preset from the panel sets its own rule on a clean form and runs straight away. */
+function openOptimiser(preset) {
+  if (preset) {
+    $('#opt-earliest').value = preset === 'late' ? '640' : '0';
+    $('#opt-latest').value = '0';
+    $('#opt-maxday').value = '0';
+    $('#opt-lunch').checked = preset === 'lunch';
+    $('#opt-days').checked = preset === 'days';
+    $('#opt-gaps').checked = preset !== 'days';
+    $$('#dlg-arrange [data-day]').forEach((b) => b.setAttribute('aria-pressed', String(preset === 'friday' && b.dataset.day === '4')));
+    runOptimiser();
+  }
+  $('#dlg-arrange').showModal();
+}
+
 function runOptimiser() {
   const opts = {
     keepLecture: $('#opt-keep').checked,
@@ -4115,8 +4195,10 @@ function timetableSVG() {
       const x = pad + labelW + ((b.start - startMin) / span) * gridW;
       const w = ((b.end - b.start) / span) * gridW;
       const top = y + lane * laneH + 3;
-      const fg = token(`--c${b.color}-ink`, '#123c97');
-      out.push(`<rect x="${x + 2}" y="${top}" width="${Math.max(6, w - 4)}" height="${laneH - 6}" rx="7" fill="${token(`--c${b.color}-bg`, '#d9e6ff')}" stroke="${token(`--c${b.color}-edge`, '#a8c4f7')}"/>`);
+      const c = blockColor(b);
+      const shade = (part, fallback) => token(`--p${c}-${part}`, '') || token(`--c${c}-${part}`, fallback);
+      const fg = shade('ink', '#123c97');
+      out.push(`<rect x="${x + 2}" y="${top}" width="${Math.max(6, w - 4)}" height="${laneH - 6}" rx="7" fill="${shade('bg', '#d9e6ff')}" stroke="${shade('edge', '#a8c4f7')}"/>`);
       out.push(`<text x="${x + 10}" y="${top + 18}" font-size="13" font-weight="700" fill="${fg}">${esc(b.code)}${b.group && b.group !== '0' ? ` ${esc(b.group)}` : ''}</text>`);
       if (b.where && w > 60) out.push(`<text x="${x + 10}" y="${top + 34}" font-size="11.5" fill="${fg}" opacity=".8">${esc(b.where)}</text>`);
     }
@@ -4163,9 +4245,11 @@ function timetableColumnsSVG() {
       const x = x0 + lane * w + 1;
       const y = top + ((b.start - startMin) / span) * (bottom - top) + 1;
       const h = Math.max(14, ((b.end - b.start) / span) * (bottom - top) - 2);
-      const fg = token(`--c${b.color}-ink`, '#123c97');
+      const c = blockColor(b);
+      const shade = (part, fallback) => token(`--p${c}-${part}`, '') || token(`--c${c}-${part}`, fallback);
+      const fg = shade('ink', '#123c97');
       const tw = w - 8;
-      out.push(`<rect x="${x}" y="${y}" width="${w - 2}" height="${h}" rx="5" fill="${token(`--c${b.color}-bg`, '#d9e6ff')}" stroke="${token(`--c${b.color}-edge`, '#a8c4f7')}" stroke-width=".8"/>`);
+      out.push(`<rect x="${x}" y="${y}" width="${w - 2}" height="${h}" rx="5" fill="${shade('bg', '#d9e6ff')}" stroke="${shade('edge', '#a8c4f7')}" stroke-width=".8"/>`);
       const code = `${b.code}${b.group && b.group !== '0' ? ` ${b.group}` : ''}`;
       const lines = fitLines(code, b.where || '', w - 7, h - 4);
       lines.items.forEach((ln, i) => {
@@ -5293,14 +5377,6 @@ function addFromFinder(i) {
 
 /* ---------------------------------------------------------------- settings */
 
-const SETTINGS_TOGGLES = [
-  ['showGroup', 'Section group (A, B1…)', true],
-  ['showRoom', 'Room', true],
-  ['showInstructor', 'Instructor', false],
-  ['nowLine', 'Red "now" line on today', true],
-  ['showType', 'Class type (LEC, REC, LAB…)', true],
-];
-
 function seg(name, options, value) {
   return `<div class="seg" data-setting="${name}">${options.map(([v, label]) =>
     `<button type="button" data-value="${v}" aria-pressed="${String(v) === String(value)}">${label}</button>`).join('')}</div>`;
@@ -5315,24 +5391,13 @@ function renderSettings() {
   const courses = Object.keys(store.tts || {}).reduce((n, term) => n + ((store.tts[term].order || []).length), 0);
   $('#settings-body').innerHTML = `
     <section class="set-group">
-      <h3>Appearance</h3>
+      <h3>Look</h3>
       <div class="set-row"><span>Theme</span>${seg('theme', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], p.theme || 'auto')}</div>
-      <div class="set-row"><span>Corners</span>${seg('radius', [['sharp', 'Sharp'], ['normal', 'Soft'], ['round', 'Round']], p.radius || 'normal')}</div>
-      <div class="set-row"><span>Timetable size</span>${seg('tableSize', [['compact', 'Compact'], ['normal', 'Normal'], ['large', 'Large']], p.tableSize || 'normal')}</div>
-      <div class="set-row set-stack"><span>Fade on the timetable<small class="set-hint">for the classes you skip — they stay on it, just quieter</small></span>
-        <div class="set-checks">${[['REC', 'Recitations'], ['LAB', 'Labs'], ['DIS', 'Discussions']].map(([k, label]) => `<label><input type="checkbox" data-fade="${k}"
-          ${(p.fade || []).includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div></div>
-      <div class="set-row"><span>Colour</span><div class="swatches" data-setting="accent">${ACCENTS.map(([v, label, hex]) =>
-        `<button type="button" class="accent-sw" data-value="${v}" style="--sw:${hex}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${(p.accent || 'su') === v}"></button>`).join('')}</div></div>
-    </section>
-    <section class="set-group">
-      <h3>Timetable</h3>
-      <div class="set-row"><span>Layout</span>${seg('orientation', [['auto', 'Auto'], ['h', 'Rows'], ['v', 'Columns']], p.orientation || 'auto')}</div>
       <div class="set-row"><span>Time format</span>${seg('clock12', [['false', '24-hour'], ['true', '12-hour']], !!p.clock12)}</div>
-      <div class="set-row set-stack"><span>Show on classes</span>
-        <div class="set-checks">${SETTINGS_TOGGLES.map(([key, label, def]) => `<label><input type="checkbox" data-toggle="${key}"
-          ${(p[key] ?? def) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div></div>
-      <div class="set-row"><span>Course colours</span><button type="button" class="btn" id="set-reshuffle">Reshuffle this term</button></div>
+      <div class="set-actions">
+        <button type="button" class="btn" data-open-look="table">${icon('sliders')} Table settings</button>
+        <button type="button" class="btn" data-open-look="look">${icon('palette')} Appearance</button>
+      </div>
     </section>
     <section class="set-group">
       <h3>Your data</h3>
@@ -5355,15 +5420,99 @@ function openSettings() {
   $('#dlg-settings').showModal();
 }
 
-function applySetting(name, value) {
-  if (name === 'theme') { store.prefs.theme = value; applyTheme(); }
-  else if (name === 'accent') { store.prefs.accent = value; applyTheme(); }
-  else if (name === 'radius' || name === 'tableSize') { store.prefs[name] = value; applyTheme(); }
-  else if (name === 'orientation') store.prefs.orientation = value;
-  else if (name === 'clock12') { store.prefs.clock12 = value === 'true'; applyClock(); }
+/* Table settings (what the grid shows) and Appearance (how it looks): both open from the timetable's toolbar,
+   preview on real class blocks and apply as you click. */
+
+const switchRow = (key, label, hint, on) => `<label class="set-row"><span>${esc(label)}${hint ? `<small class="set-hint">${esc(hint)}</small>` : ''}</span>
+  <input type="checkbox" class="switch" role="switch" data-toggle="${key}"${on ? ' checked' : ''}></label>`;
+
+const SAMPLE_BLOCKS = [['LEC', 'Lecture', '', 'CS 201', 'A', 520, 630], ['REC', 'Recitation', 'R', 'CS 201R', 'A1', 640, 690],
+  ['LAB', 'Lab', 'L', 'NS 101L', 'B2', 820, 930], ['DIS', 'Discussion', 'D', 'SPS 101D', 'C4', 940, 990]]
+  .map(([, kind2, type, code, group, start, end], i) => ({ id: `x${i}`, kind: 'sel', day: i, start, end, color: [0, 0, 2, 4][i], code, group, type, kind2,
+    where: ['FENS G077', 'FENS L045', 'FENS G059', 'FASS 1101'][i],
+    sec: { crn: `1023${i}`, people: ['Instructor name'], course: { title: ['Introduction to Computing', 'Introduction to Computing', 'Science of Nature I', 'Humanity and Society I'][i] } } }));
+
+/** One block per class on the grid (a course meeting twice counts once), or drawn samples when it's empty. */
+function previewBlocks() {
+  const seen = new Set();
+  const mine = App.idx ? planBlocks().filter((b) => b.kind === 'sel' && !seen.has(b.crn) && seen.add(b.crn)) : [];
+  return mine.length ? mine : SAMPLE_BLOCKS;
+}
+const previewHTML = (b) => { const { cls, inner } = blockBody(b, []); return `<div class="${cls}">${inner}</div>`; };
+
+function renderTableSettings() {
+  const p = store.prefs;
+  const all = previewBlocks();
+  const at = App.previewAt || 0;
+  const shown = [all[at % all.length], all.length > 1 ? all[(at + 1) % all.length] : null].filter(Boolean);
+  const keep = $('#table-body').scrollTop;
+  $('#table-body').innerHTML = `<div class="look-grid">
+      <div class="look-prev">${shown.map(previewHTML).join('')}
+        ${all.length > 2 ? `<button type="button" class="btn quiet small" data-preview-next>${icon('refresh')} Other classes</button>` : ''}
+        <p class="set-hint" style="max-width:none">On the grid, a block too small for everything drops lines from the bottom up.</p></div>
+      <div><h3 class="look-h">Show on each class</h3>
+        <div class="tile-grid">${BLOCK_PARTS.map(([key, label, , get]) => `<button type="button" class="tile" data-tile="${key}" aria-pressed="${!!showsPart(key)}">
+          <b>${esc(label)}</b><small>${esc(get(shown[0]) || '—')}</small></button>`).join('')}</div></div>
+    </div>
+    <div class="look-rows" style="margin-top:14px">
+      <div class="set-row"><span>Layout<small class="set-hint">Auto: rows on a wide screen, columns on a phone</small></span>${seg('orientation', [['auto', 'Auto'], ['h', 'Rows'], ['v', 'Columns']], p.orientation || 'auto')}</div>
+      <div class="set-row"><span>Time format</span>${seg('clock12', [['false', '24-hour'], ['true', '12-hour']], !!p.clock12)}</div>
+      ${switchRow('fullDay', 'Always show the whole day', 'Off: the grid stops after your last class', p.fullDay !== false)}
+      ${switchRow('nowLine', 'Red "now" line on today', '', p.nowLine !== false)}
+      <div class="set-row set-stack"><span>Fade the ones you skip<small class="set-hint">They stay on the grid, just quieter</small></span>
+        <div class="set-checks">${[['REC', 'Recitations'], ['LAB', 'Labs'], ['DIS', 'Discussions']].map(([k, label]) => `<label><input type="checkbox" data-fade="${k}"
+          ${(p.fade || []).includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div></div>
+    </div>`;
+  $('#table-body').scrollTop = keep;
+}
+
+const PALETTES = [['classic', 'Classic'], ['soft', 'Soft'], ['vivid', 'Vivid'], ['bosphorus', 'Bosphorus'], ['sunset', 'Sunset'], ['graphite', 'Graphite']];
+const LOOK_KEYS = ['theme', 'accent', 'radius', 'tableSize', 'contrast', 'palette', 'colorBy'];
+
+function renderLook() {
+  const p = store.prefs;
+  const keep = $('#look-body').scrollTop;
+  const kinds = new Map();
+  previewBlocks().concat(SAMPLE_BLOCKS).forEach((b) => { if (!kinds.has(typeTag(b.kind2))) kinds.set(typeTag(b.kind2), b); });
+  const row = (title, html) => `<div class="look-block"><h3 class="look-h">${title}</h3>${html}</div>`;
+  $('#look-body').innerHTML = `<div class="look-prev row">${[...kinds.values()].slice(0, 4).map(previewHTML).join('')}</div>
+    <div class="look-grid"><div>
+      ${row('Theme', seg('theme', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], p.theme || 'auto'))}
+      ${row('Corners', seg('radius', [['sharp', 'Sharp'], ['normal', 'Soft'], ['round', 'Round']], p.radius || 'normal'))}
+      ${row('Density', seg('tableSize', [['compact', 'Compact'], ['normal', 'Comfortable'], ['large', 'Spacious']], p.tableSize || 'normal'))}
+      ${row('Contrast', seg('contrast', [['normal', 'Normal'], ['high', 'High']], p.contrast || 'normal'))}
+      ${row('Site colour', `<div class="swatches" data-setting="accent">${ACCENTS.map(([v, label, hex]) =>
+        `<button type="button" class="accent-sw" data-value="${v}" style="--sw:${hex}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${(p.accent || 'su') === v}"></button>`).join('')}</div>`)}
+    </div><div>
+      ${row('Class colours', `<div class="tile-grid" data-setting="palette">${PALETTES.map(([v, label]) => `<button type="button" class="pal" data-value="${v}" data-pal="${v}" aria-pressed="${(p.palette || 'classic') === v}">
+        <span>${[0, 1, 2, 3, 4, 5].map((i) => `<i class="c${i}"></i>`).join('')}</span><b>${label}</b></button>`).join('')}</div>`)}
+      ${row('Colour by', seg('colorBy', [['course', 'Course'], ['type', 'Class type']], p.colorBy || 'course'))}
+      <div class="set-actions">
+        ${tt().order.length > 1 && !byType() ? '<button type="button" class="btn" id="set-reshuffle">Reshuffle course colours</button>' : ''}
+        <button type="button" class="btn quiet" id="look-reset">Back to the defaults</button>
+      </div>
+    </div></div>`;
+  $('#look-body').scrollTop = keep;
+}
+
+function openLook(which) {
+  if ($('#dlg-settings').open) $('#dlg-settings').close();
+  if (which === 'table') { renderTableSettings(); $('#dlg-table').showModal(); } else { renderLook(); $('#dlg-look').showModal(); }
+}
+
+/** After any change to how things look: redraw the page and whichever settings dialog is open. */
+function refreshLook() {
   save();
   render();
-  renderSettings();
+  if ($('#dlg-settings').open) renderSettings();
+  if ($('#dlg-table').open) renderTableSettings();
+  if ($('#dlg-look').open) renderLook();
+}
+
+function applySetting(name, value) {
+  store.prefs[name] = name === 'clock12' ? value === 'true' : value;
+  applyTheme();
+  refreshLook();
 }
 
 async function exportBackup() {
@@ -5396,17 +5545,37 @@ async function importBackup(file) {
 function bindSettings() {
   if (!$('#settings-btn') || !$('#dlg-settings')) return;   // page and script out of step — don't take the rest down
   $('#settings-btn').addEventListener('click', openSettings);
-  $('#dlg-settings').addEventListener('click', (e) => {
+  const dialogs = ['#dlg-settings', '#dlg-table', '#dlg-look'];
+  // a redraw replaces the control you just used: put the keyboard back on it
+  const refocus = (dlg, sel) => { const el = $(`${dlg} ${sel}`); if (el) el.focus({ preventScroll: true }); };
+  dialogs.forEach((dlg) => $(dlg).addEventListener('click', (e) => {
     const option = e.target.closest('[data-setting] [data-value]');
-    if (option) { applySetting(option.closest('[data-setting]').dataset.setting, option.dataset.value); return; }
-    const id = e.target.id;
-    if (id === 'set-export') exportBackup();
-    if (id === 'set-reshuffle') {
+    const tile = e.target.closest('[data-tile]');
+    const open = e.target.closest('[data-open-look]');
+    if (option) {
+      const { setting } = option.closest('[data-setting]').dataset, { value } = option.dataset;
+      applySetting(setting, value);
+      refocus(dlg, `[data-setting="${setting}"] [data-value="${value}"]`);
+    } else if (tile) {
+      store.prefs[tile.dataset.tile] = !showsPart(tile.dataset.tile);
+      refreshLook();
+      refocus(dlg, `[data-tile="${tile.dataset.tile}"]`);
+    } else if (e.target.closest('[data-preview-next]')) {
+      App.previewAt = (App.previewAt || 0) + 1;
+      renderTableSettings();
+      refocus(dlg, '[data-preview-next]');
+    } else if (open) openLook(open.dataset.openLook);
+    else if (e.target.id === 'look-reset') { LOOK_KEYS.forEach((k) => delete store.prefs[k]); store.prefs.theme = 'auto'; applyTheme(); refreshLook(); }
+    else if (e.target.id === 'set-reshuffle') {
       pushUndo('colours');
       tt().order.forEach((code, i) => { tt().courses[code].color = (i * 3 + Math.floor(Math.random() * COLORS)) % COLORS; });
-      save(); render();
+      refreshLook();
       toast('Colours reshuffled', { action: 'Undo', onAction: undo });
     }
+  }));
+  $('#dlg-settings').addEventListener('click', (e) => {
+    const id = e.target.id;
+    if (id === 'set-export') exportBackup();
     if (id === 'set-reset-tt' && confirm(`Clear every course and event from your ${App.idx.name} timetable?`)) {
       pushUndo('clear');
       tt().order = []; tt().courses = {}; tt().custom = [];
@@ -5422,18 +5591,18 @@ function bindSettings() {
       location.reload();
     }
   });
-  $('#dlg-settings').addEventListener('change', (e) => {
-    if (e.target.dataset.toggle) {
-      store.prefs[e.target.dataset.toggle] = e.target.checked;
-      save(); render();
-    }
-    if (e.target.dataset.fade) {
-      const k = e.target.dataset.fade;
+  dialogs.forEach((dlg) => $(dlg).addEventListener('change', (e) => {
+    const { toggle, fade } = e.target.dataset;
+    if (toggle) { store.prefs[toggle] = e.target.checked; refreshLook(); refocus(dlg, `[data-toggle="${toggle}"]`); }
+    if (fade) {
       const set = new Set(store.prefs.fade || []);
-      if (e.target.checked) set.add(k); else set.delete(k);
+      if (e.target.checked) set.add(fade); else set.delete(fade);
       store.prefs.fade = [...set];
-      save(); render();
+      refreshLook();
+      refocus(dlg, `[data-fade="${fade}"]`);
     }
+  }));
+  $('#dlg-settings').addEventListener('change', (e) => {
     if (e.target.id === 'set-import' && e.target.files[0]) importBackup(e.target.files[0]);
   });
 }
@@ -5465,9 +5634,8 @@ function applyTheme() {
   const mode = store.prefs.theme;
   document.documentElement.setAttribute('data-theme', mode === 'auto' ? '' : mode);
   const root = document.documentElement;
-  ['radius', 'tableSize'].forEach((k) => {
-    const attr = k === 'radius' ? 'data-radius' : 'data-size';
-    if (!store.prefs[k] || store.prefs[k] === 'normal') root.removeAttribute(attr); else root.setAttribute(attr, store.prefs[k]);
+  Object.entries({ radius: 'data-radius', tableSize: 'data-size', contrast: 'data-contrast', palette: 'data-palette' }).forEach(([k, attr]) => {
+    if (!store.prefs[k] || store.prefs[k] === 'normal' || store.prefs[k] === 'classic') root.removeAttribute(attr); else root.setAttribute(attr, store.prefs[k]);
   });
   const accent = ACCENTS.some(([v]) => v === store.prefs.accent) ? store.prefs.accent : 'su';
   if (accent === 'su') document.documentElement.removeAttribute('data-accent');
@@ -5928,8 +6096,6 @@ function render() {
   if (store.view === 'map') renderMap();
   // a background data load mustn't wipe a box you're typing in
   if (store.view === 'grades' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#grades-body .gr-in, #grades-body textarea'))) renderGrades();
-  $$('.chip-btn[data-orientation]').forEach((b) =>
-    b.setAttribute('aria-pressed', String(b.dataset.orientation === orientation())));
 }
 
 /* ------------------------------------------------------------ share links */
@@ -6227,10 +6393,16 @@ function bindEvents() {
   });
 
   // actions
-  $('#actions').addEventListener('click', async (e) => {
-    const id = e.target.closest('button')?.id;
+  $('#tt-toolbar').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    const id = btn?.id;
+    if (btn?.dataset.orientation) { store.prefs.orientation = btn.dataset.orientation; save(); render(); $(`#actions [data-orientation="${btn.dataset.orientation}"]`).focus(); }
+    if (id === 'tb-toggle') { store.prefs.toolbarOpen = !toolbarOpen(); save(); render(); }
+    if (id === 'act-panel') { store.prefs.panel = panelBelow() ? 'side' : 'below'; save(); render(); $('#act-panel').focus(); }
+    if (id === 'act-table') openLook('table');
+    if (id === 'act-look') openLook('look');
     if (id === 'act-crn') openCrnDialog();
-    if (id === 'act-arrange') $('#dlg-arrange').showModal();
+    if (id === 'act-arrange') openOptimiser();
     if (id === 'act-finder') openFinder();
     if (id === 'act-export') openExportDialog();
     if (id === 'act-image') openImageDialog();
@@ -6263,11 +6435,6 @@ function bindEvents() {
       toast('Sample timetable loaded', { action: 'Undo', onAction: undo });
     }
   });
-
-  $$('.chip-btn[data-orientation]').forEach((b) => b.addEventListener('click', () => {
-    store.prefs.orientation = b.dataset.orientation;
-    save(); render();
-  }));
 
   // dialogs
   $$('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
@@ -6440,9 +6607,21 @@ function bindEvents() {
     toast(ok ? `${chip.dataset.crn} copied` : 'Could not copy — select it manually', { timeout: 2200 });
   });
 
-  $('#course-list').addEventListener('click', (e) => {
-    const row = e.target.closest('[data-event]');
+  $('.pane-side').addEventListener('click', (e) => {
+    const row = e.target.closest('[data-event]'), preset = e.target.closest('[data-opt-preset]');
     if (row) openEventDialog(row.dataset.event);
+    else if (e.target.closest('[data-new-event]')) openEventDialog(null);
+    else if (preset) openOptimiser(preset.dataset.optPreset);
+  });
+  // the panel's sections stay folded the way you left them
+  $$('.side-sec').forEach((d) => {
+    d.open = !(store.prefs.folded || []).includes(d.dataset.sec);
+    d.addEventListener('toggle', () => {
+      const set = new Set(store.prefs.folded || []);
+      if (d.open) set.delete(d.dataset.sec); else set.add(d.dataset.sec);
+      store.prefs.folded = [...set];
+      save();
+    });
   });
   $('#dlg-event').addEventListener('click', (e) => {
     const swatch = e.target.closest('#event-colors [data-color]');

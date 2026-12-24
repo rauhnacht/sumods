@@ -79,7 +79,18 @@
 
   <!-- ------------------------------------------------------------ timetable -->
   <section class="view" id="view-timetable">
-    <div class="tt-layout">
+    <div class="tt-layout" id="tt-layout">
+      <div class="tt-bar">
+        <div class="swapbar" id="swapbar" hidden></div>
+        <div class="card tt-toolbar" id="tt-toolbar">
+          <div class="plan-pick" id="plan-pick"></div>
+          <span class="spacer"></span>
+          <span id="crn-slot"></span>
+          <div class="actions" id="actions"></div>
+          <button class="tool-btn tb-toggle" id="tb-toggle" type="button" aria-expanded="true" aria-controls="actions"></button>
+        </div>
+      </div>
+
       <div class="pane-search">
         <div class="search-wrap">
           <div class="search-field">
@@ -92,17 +103,7 @@
       </div>
 
       <div class="pane-grid">
-        <div class="swapbar" id="swapbar" hidden></div>
         <div class="card grid-card">
-          <div class="tt-toolbar">
-            <div class="plan-pick" id="plan-pick"></div>
-            <div class="actions" id="actions"></div>
-            <span class="spacer"></span>
-            <div class="seg tt-orient" role="group" aria-label="Layout">
-              <button class="chip-btn" type="button" data-orientation="h" title="Days down the side">Rows</button>
-              <button class="chip-btn" type="button" data-orientation="v" title="Days across the top">Columns</button>
-            </div>
-          </div>
           <div id="grid"></div>
           <div class="tt-foot"><span class="tt-legend" id="tt-legend"></span><span class="spacer"></span><span class="tt-meta" id="term-note"></span></div>
           <p class="tt-hint" id="hint" hidden>Tap a class to see the other slots it's taught in.</p>
@@ -112,9 +113,22 @@
       </div>
 
       <div class="pane-side">
-        <div class="summary" id="summary"></div>
-        <div class="finals" id="finals"></div>
-        <div class="course-list" id="course-list"></div>
+        <details class="side-sec" data-sec="courses" open>
+          <summary>Your courses <span class="n" id="side-n"></span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></summary>
+          <div class="side-in">
+            <div class="summary" id="summary"></div>
+            <div class="finals" id="finals"></div>
+            <div class="course-list" id="course-list"></div>
+          </div>
+        </details>
+        <details class="side-sec" data-sec="events" open>
+          <summary>Your own events <span class="n" id="side-ev-n"></span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></summary>
+          <div class="side-in"><div id="side-events"></div></div>
+        </details>
+        <details class="side-sec" data-sec="optimiser" open>
+          <summary>Optimiser<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></summary>
+          <div class="side-in" id="side-opt"></div>
+        </details>
       </div>
     </div>
   </section>
@@ -267,6 +281,22 @@
     <button class="icon-btn" type="button" data-close aria-label="Close">✕</button>
   </div>
   <div class="dlg-body" id="settings-body"></div>
+</dialog>
+
+<dialog id="dlg-table" class="dlg-look">
+  <div class="dlg-head">
+    <h2>Table settings</h2>
+    <button class="icon-btn" type="button" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="dlg-body" id="table-body"></div>
+</dialog>
+
+<dialog id="dlg-look" class="dlg-look">
+  <div class="dlg-head">
+    <h2>Appearance</h2>
+    <button class="icon-btn" type="button" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="dlg-body" id="look-body"></div>
 </dialog>
 
 <dialog id="dlg-event">
