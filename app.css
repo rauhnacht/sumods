@@ -1141,10 +1141,12 @@ body.on-home footer { display: none; }
   background-image: linear-gradient(to bottom, color-mix(in srgb, var(--rule) 55%, transparent) 1px, transparent 1px); }
 
 .blk { box-shadow: inset 3px 0 0 var(--fg); padding-left: 9px; transition: transform .12s ease, box-shadow .12s ease;
-  background: color-mix(in srgb, var(--bg) 88%, var(--fg) 12%); }
-:root[data-theme="dark"] .blk { background: color-mix(in srgb, var(--bg) 80%, var(--fg) 20%); }
+  background-color: color-mix(in srgb, var(--bg) 88%, var(--fg) 12%); }
+:root[data-theme="dark"] .blk { background-color: color-mix(in srgb, var(--bg) 80%, var(--fg) 20%); }
+/* recitations, labs and discussions: a lighter shade of the course's colour (labs also striped) —
+   background-color only, so the lab stripes (a background-image) survive in both themes */
+.blk.sub, :root[data-theme="dark"] .blk.sub { background-color: color-mix(in srgb, var(--bg) 50%, var(--surface)); }
 .blk:hover { transform: translateY(-1px); box-shadow: inset 3px 0 0 var(--fg), 0 6px 14px -6px color-mix(in srgb, var(--fg) 55%, transparent); z-index: 2; }
-.blk.sub { background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
 .blk.clash, .blk.clash:hover { box-shadow: inset 3px 0 0 var(--clash), inset 0 0 0 2px var(--clash); }
 .blk.active, .blk.active:hover { box-shadow: inset 3px 0 0 var(--fg), 0 0 0 2px var(--accent); }
 .blk.ghost, .blk.ghost:hover { box-shadow: none; transform: none; }
