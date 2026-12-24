@@ -15,13 +15,13 @@ Once the schedule is out, the card under your timetable switches from registrati
 
 ## Every final of the term
 
-The **Exams** tab lists all finals by day. Use it to
+**This term → Finals** lists all finals by day. Use it to
 
 - search a course, an instructor or a room,
 - tick **Only my courses** for a clean list of yours,
 - jump to a day from the strip at the top — days with one of your finals are outlined.
 
-![The Exams tab: every final, day by day.](exams.webp)
+![The Finals page: every final, day by day.](exams.webp)
 
 ## When two finals clash
 

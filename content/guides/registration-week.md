@@ -16,7 +16,7 @@ Registration at Sabancı happens on SUIS, over a few registration days set in th
 
 ![The summary above your course list: courses, credits, hours and days on campus.](reg-summary.webp)
 3. **Pick your programme** in the registration-days table under the timetable. It shows which registration day each course opens for you and flags courses that need special approval.
-4. **Look at the finals.** Once the exam schedule is out, the finals card (and the Exams tab) shows whether two of your finals fall on the same day.
+4. **Look at the finals.** Once the exam schedule is out, the finals card (and This term → Finals) shows whether two of your finals fall on the same day.
 
 ## The day before
 

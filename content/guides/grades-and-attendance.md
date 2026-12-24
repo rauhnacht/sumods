@@ -5,7 +5,7 @@ updated: 2026-12-24
 order: 5
 tag: Grades
 ---
-The **Grades** tab keeps a card for every course in your timetable. Everything you type stays in this browser and goes into your backup file.
+**This term → Grades** keeps a card for every course in your timetable. Everything you type stays in this browser and goes into your backup file.
 
 ## Grading components
 
@@ -25,7 +25,7 @@ Each assessment has two boxes: what you got and what it was out of. The card sho
 
 ## Attendance
 
-Mark each class ✓ present, ✕ absent or – (no attendance taken) on the **Today** tab, next to the class. Earlier days are under **Past attendance** at the bottom of Grades. Where the syllabus sets a minimum, the card counts how many classes you can still miss.
+Mark each class ✓ present, ✕ absent or – (no attendance taken) on **This term → Today**, next to the class. Earlier days are under **Past attendance** at the bottom of Grades. Where the syllabus sets a minimum, the card counts how many classes you can still miss.
 
 ## End of term
 

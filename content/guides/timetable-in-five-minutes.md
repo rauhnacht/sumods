@@ -50,6 +50,8 @@ The **Plan 1 ▾** menu above the grid holds as many plans as you like for the s
 
 ## Also handy
 
+- **Table settings** (the sliders icon) picks what each class shows — room, time, instructor, CRN — and **Appearance** (the palette) changes colours, corners and density.
+- The last button folds the toolbar away; the two layout icons switch between rows and columns.
 - **Add to calendar** exports your week to Google Calendar, Apple Calendar or Outlook, with the term's holidays left out.
-- **Save as image** makes a picture of your week — the Columns layout is sized for a phone wallpaper.
+- **Save as image** makes a picture of your week. For a background sized to your phone, tablet or desktop, use **Tools → Wallpaper**.
 - **Copy share link** sends your timetable to a friend; it opens read-only until they save it as a plan of their own.

@@ -5879,7 +5879,7 @@ function gpaOutHTML() {
       ${n.termGpa !== null ? `<small>This term alone: ${round2(n.termGpa)} over ${n.termCredits} SU</small>` : '<small>Pick grades to see it move</small>'}</div>
     <h3 class="look-h">Average you need over the ${n.left ? `next ${n.left} SU` : 'rest'}</h3>
     ${n.left ? '' : '<p class="cat-sub">Enter the credits you have left to see what each target takes.</p>'}
-    <table class="gpa-table"><thead><tr><th>To finish with</th><td>you need</td></tr></thead><tbody>${rows}</tbody></table>
+    ${!n.left && n.now === null ? '' : `<table class="gpa-table"><thead><tr><th>To finish with</th><td>you need</td></tr></thead><tbody>${rows}</tbody></table>`}
     ${best !== null && n.left ? `<p class="cat-sub">Straight A's from here would end at ${round2(best)}.</p>` : ''}`;
 }
 
@@ -5929,7 +5929,7 @@ function renderProgrammes() {
   const codes = compareCodes();
   const cols = codes.map((code) => ({ code, r: browseProgram(code) }));
   const options = (sel) => {
-    const opt = (p) => `<option value="${esc(p.code)}"${p.code === sel ? ' selected' : ''}${codes.includes(p.code) && p.code !== sel ? ' disabled' : ''}>${esc(isMinor(p.code) ? minorLabel(p.name) : p.name)}</option>`;
+    const opt = (p) => `<option value="${esc(p.code)}"${p.code === sel ? ' selected' : ''}${codes.includes(p.code) && p.code !== sel ? ' disabled' : ''}>${esc(programTitle(p))}</option>`;
     return `<optgroup label="Majors">${majorPrograms().map(opt).join('')}</optgroup><optgroup label="Double majors">${App.programs.filter((p) => isDM(p.code)).map(opt).join('')}</optgroup><optgroup label="Minors">${minorList().map(opt).join('')}</optgroup>`;
   };
   const ready = cols.filter((c) => c.r);
@@ -5972,7 +5972,7 @@ function renderProgrammes() {
       <thead><tr><th></th>${cols.map((c, i) => `<th><div class="pr-pick"><select class="select" data-pr-pick="${i}" aria-label="Programme ${i + 1}">${options(c.code)}</select>
         ${cols.length > 1 ? `<button type="button" class="sem-x" data-pr-drop="${i}" aria-label="Remove this column">✕</button>` : ''}</div></th>`).join('')}
 </tr></thead>
-      <tbody><tr><th>To graduate</th>${cols.map((c) => `<td>${c.r ? `<b class="pr-total">${esc(creditText(c.r.totalCredits ?? null, c.r.totalEcts) || '–')}</b><small class="gr-muted">${c.r.entry && c.r.entry !== 'any' ? `entering ${esc(termLabel(c.r.entry))}` : ''}</small>` : c.r === null ? 'Loading…' : 'Not available'}</td>`).join('')}</tr>
+      <tbody><tr><th>In total</th>${cols.map((c) => `<td>${c.r ? `<b class="pr-total">${esc(creditText(c.r.totalCredits ?? null, c.r.totalEcts) || '–')}</b><small class="gr-muted">${c.r.entry && c.r.entry !== 'any' ? `entering ${esc(termLabel(c.r.entry))}` : ''}</small>` : c.r === null ? 'Loading…' : 'Not available'}</td>`).join('')}</tr>
       ${KINDS.map(([k, label]) => `<tr><th>${label}</th>${cols.map((c) => `<td>${c.r ? cell(c.r, k) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     ${shared}
     <p class="cat-sub">From the university's degree pages. Check them before you decide anything: ${ready.filter((c) => c.r.source).map((c) => `<a href="${esc(c.r.source)}" target="_blank" rel="noopener">${esc(programTitle(c.r))}</a>`).join(', ')}.</p>`;
@@ -6811,6 +6811,7 @@ function bindEvents() {
   $('#term-select').addEventListener('change', (e) => setTerm(e.target.value));
 
   bindTools();
+  if (!SHOW_MAP) $('.tabs [data-menu="campus"]').textContent = 'Rooms';      // a section of one page goes by that page's name
   try { bindSettings(); } catch (err) { console.error('settings', err); }
   $('#theme-btn').addEventListener('click', () => {
     const order = ['auto', 'light', 'dark'];
