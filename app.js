@@ -5563,6 +5563,20 @@ function renderHome() {
   startTour();
 }
 
+/** Open or close the Tools menu: under the Tools button on wide screens, a sheet above the tab bar on phones. */
+function toolsMenu(open, from) {
+  const pop = $('#tools-pop');
+  if (!pop) return;
+  pop.hidden = !open;
+  $$('[data-tools]').forEach((b) => b.setAttribute('aria-expanded', String(open && b === from)));
+  if (open && from && from.id === 'tools-btn') {
+    const r = from.getBoundingClientRect();
+    pop.style.top = `${r.bottom + 6}px`; pop.style.left = `${Math.max(8, r.left)}px`;
+    pop.classList.remove('sheet');
+  } else if (open) { pop.style.top = ''; pop.style.left = ''; pop.classList.add('sheet'); }
+  if (open) (pop.querySelector('[aria-selected="true"]') || pop.querySelector('button')).focus();
+}
+
 function setView(view) {
   store.view = view;
   save();
@@ -5570,6 +5584,10 @@ function setView(view) {
   $$('.view').forEach((v) => { v.hidden = v.id !== `view-${view}`; });
   document.body.classList.toggle('on-home', view === 'home');
   $$('[data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
+  // the Tools menu (top bar) / More (phone bar) read as selected while one of their views is open
+  const inTools = $$('#tools-pop [data-view]').some((b) => b.dataset.view === view);
+  $$('[data-tools]').forEach((b) => b.classList.toggle('on', inTools));
+  toolsMenu(false);
   if (view !== 'guides' && location.hash.startsWith('#guide/')) history.replaceState(null, '', location.pathname + location.search);
   render();
 }
@@ -5819,6 +5837,10 @@ function shareLink() {
 
 function bindEvents() {
   $$('[data-view]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.view === 'guides') openGuide(null); else setView(b.dataset.view); }));
+  $$('[data-tools]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); toolsMenu($('#tools-pop').hidden, b); }));
+  document.addEventListener('click', (e) => { if (!$('#tools-pop').hidden && !e.target.closest('#tools-pop')) toolsMenu(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#tools-pop').hidden) { toolsMenu(false); $('#tools-btn').focus(); } });
+  window.addEventListener('resize', () => toolsMenu(false));
 
   $('#term-select').addEventListener('change', (e) => setTerm(e.target.value));
 

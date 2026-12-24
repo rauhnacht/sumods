@@ -73,7 +73,7 @@ async function addCourse(page, code) {
   await d.screenshot({ path: `${OUT}/08-catalog.png` });
 
   // rooms view
-  await d.click('[data-view="rooms"]');
+  await d.click('#tools-btn'); await d.click('#tools-pop [data-view="rooms"]');
   await d.waitForTimeout(250);
   const room = d.locator('#room-free [data-room]').first();
   if (await room.count()) { await room.click(); await d.waitForTimeout(400); }

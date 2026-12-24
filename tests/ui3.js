@@ -696,7 +696,7 @@ async function plansTest() {
     check('a room lists its week picker and the grid renders', await p.locator('[data-room-week]').count() >= 1 && await p.locator('#room-grid .tt').count() === 1, bkRoom);
   }
   // guides: list, reader, deep link, back
-  await p.click('[data-view="guides"]'); await p.waitForTimeout(300);
+  await p.click('#tools-btn'); await p.click('#tools-pop [data-view="guides"]'); await p.waitForTimeout(300);
   const gCards = await p.locator('#guides-body .guide-card').count();
   await p.click('#guides-body .guide-card >> nth=0'); await p.waitForTimeout(200);
   check('the Guides tab lists guides and opens one at #guide/<slug>', gCards >= 3 && await p.locator('.guide h1').count() === 1
