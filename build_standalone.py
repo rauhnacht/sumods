@@ -81,8 +81,11 @@ def main():
     html = html.replace('<script src="config.js"></script>', "")   # the bundle can't call out to a live service
     for tag in ('<link rel="manifest" href="manifest.webmanifest">',
                 '<link rel="apple-touch-icon" href="icons/icon-192.png">',
-                '<link rel="icon" href="icons/icon-192.png">'):
+                '<link rel="icon" href="icons/favicon.png">'):
         html = html.replace(tag, "")
+    brand = ROOT / "icons" / "brand.png"      # the logo goes in the file, which has no icons folder beside it
+    if brand.exists():
+        html = html.replace('src="icons/brand.png"', 'src="data:image/png;base64,' + base64.b64encode(brand.read_bytes()).decode() + '"')
     html = html.replace('<script src="app.js"></script>',
                         f"<script>window.SUMODS_DATA={data_js};</script>\n<script>\n{js}\n</script>")
 
