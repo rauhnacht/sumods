@@ -3220,10 +3220,49 @@ function renderToday() {
 
 /* --------------------------------------------------------------- rooms view */
 
+/* The Rooms tab lists teaching rooms on the Tuzla and Altunizade campuses. The booking system also has
+   Karaköy, outdoor areas, the sports centre, labs-only buildings and University Center tables; those
+   are left out. The course schedule writes Altunizade rooms as "Altunizade Campus 104" where the
+   booking system writes "ALT 104": both become ALT, so each room shows once (likewise SUSAM). */
+const ROOM_HIDDEN_BUILDINGS = new Set(['KCC', 'OUT', 'SC', 'SUNUM', 'COA']);
+const ROOM_KEEP = { UC: () => new Set(['UC G030']) };   // only G030 is a classroom; the rest are study tables
+// SUSAM (the schedule's "Art and Research Center"): only the rooms courses are taught in
+ROOM_KEEP.SUSAM = () => new Set([...roomIndex().keys()].filter((r) => r.startsWith('SUSAM ')));
+const ROOM_ALIAS = [[/^Altunizade Campus\s+/, 'ALT '], [/^Art and Research Center\s+/, 'SUSAM ']];
+
+function canonRoom(place) {
+  let name = (place || '').trim();
+  for (const [re, to] of ROOM_ALIAS) name = name.replace(re, to);
+  return name;
+}
+
+function roomShown(room) {
+  const b = buildingOf(room);
+  if (ROOM_HIDDEN_BUILDINGS.has(b)) return false;
+  return ROOM_KEEP[b] ? ROOM_KEEP[b]().has(room) : true;
+}
+
+/** Room name → its classes from the schedule; a shared place ("ALT 202 / FMAN G013") counts for both rooms. */
+function roomIndex() {
+  if (App.roomIdx && App.roomIdx.src === App.idx) return App.roomIdx.map;
+  const map = new Map();
+  for (const [place, list] of App.idx.rooms) {
+    if (!place) continue;
+    for (const part of place.split(/\s+\/\s+/)) {
+      const name = canonRoom(part);
+      if (!name) continue;
+      if (!map.has(name)) map.set(name, []);
+      map.get(name).push(...list);
+    }
+  }
+  App.roomIdx = { src: App.idx, map };
+  return map;
+}
+
 function roomList() {
-  const names = new Set([...App.idx.rooms.keys()].filter(Boolean));
-  if (App.bookings) Object.keys(App.bookings.rooms || {}).forEach((r) => names.add(r));
-  return [...names].sort((a, b) => naturalKey(a).localeCompare(naturalKey(b)));
+  const names = new Set(roomIndex().keys());
+  if (App.bookings) Object.keys(App.bookings.rooms || {}).forEach((r) => names.add(canonRoom(r)));
+  return [...names].filter(roomShown).sort((a, b) => naturalKey(a).localeCompare(naturalKey(b)));
 }
 
 /* Room bookings (scraper/bookings.py → data/bookings.json): everything booked on a room through the
@@ -3252,7 +3291,7 @@ function roomEvents(room, monday) {
   if (!bk) return [];
   const out = [];
   for (const b of bk.bookings) {
-    if (b.room !== room || !/^[A-Z]/i.test(b.id)) continue;
+    if (canonRoom(b.room) !== room || !/^[A-Z]/i.test(b.id)) continue;
     for (let i = 0; i < 7; i++) {
       const date = addDaysISO(monday, i);
       if (date < b.from || date > b.to || !b.days.includes(i)) continue;
@@ -3285,7 +3324,7 @@ function renderRooms() {
 
   const wrap = $('#room-grid-wrap');
   if (!App.room) { wrap.innerHTML = '<p class="empty-note">Pick a room to see its week.</p>'; return; }
-  const meetings = App.idx.rooms.get(App.room) || [];
+  const meetings = roomIndex().get(App.room) || [];
   const blocks = meetings.map(({ sec, m }, i) => ({
     id: `r:${i}`, kind: 'room', day: m.day, start: m.start, end: m.end,
     color: Math.abs([...sec.course.subj].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7)) % COLORS,
