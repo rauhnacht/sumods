@@ -21,14 +21,14 @@
     <span class="brand-mark" aria-hidden="true"><img src="icons/brand.png" width="32" height="32" alt=""><img class="brand-hat" src="icons/brand-hat.png" width="32" height="32" alt="" loading="lazy"></span>
     <span>SUMods</span>
   </div>
-  <nav class="tabs" role="tablist" aria-label="Sections">
-    <button type="button" role="tab" data-view="home" aria-selected="false">Home</button>
-    <button type="button" role="tab" data-view="timetable" aria-selected="true">Timetable</button>
-    <button type="button" role="tab" data-view="today" aria-selected="false">Today</button>
-    <button type="button" role="tab" data-view="plan" aria-selected="false">Plan</button>
-    <button type="button" role="tab" data-view="courses" aria-selected="false">Courses</button>
-    <button type="button" class="tools-btn" id="tools-btn" data-tools aria-haspopup="menu" aria-expanded="false">Tools
-      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></button>
+  <nav class="tabs" aria-label="Sections">
+    <button type="button" class="tab-home" data-view="home" aria-selected="false">Home</button>
+    <button type="button" data-view="timetable" aria-selected="true">Timetable</button>
+    <button type="button" data-view="today" data-menu="term" aria-selected="false" aria-expanded="false">This term</button>
+    <button type="button" data-view="courses" data-menu="courses" aria-selected="false" aria-expanded="false">Courses</button>
+    <button type="button" data-view="plan" data-menu="degree" aria-selected="false" aria-expanded="false">Degree</button>
+    <button type="button" data-view="rooms" data-menu="campus" aria-selected="false" aria-expanded="false">Campus</button>
+    <button type="button" data-view="tools" data-menu="tools" aria-selected="false" aria-expanded="false">Tools</button>
   </nav>
   <div class="topbar-right">
     <select class="select" id="term-select" aria-label="Term"></select>
@@ -40,6 +40,8 @@
 </header>
 
 <main>
+  <nav class="subnav" id="subnav" aria-label="Pages in this section" hidden></nav>
+
   <div class="banner" id="preview-banner" hidden>
     <span>You're looking at a shared timetable.</span>
     <label id="preview-events" hidden><input type="checkbox" id="preview-events-cb" checked> Add its <span id="preview-events-n">0</span> custom event(s) as well</label>
@@ -135,7 +137,8 @@
 
   <!-- -------------------------------------------------------------- courses -->
   <section class="view" id="view-courses" hidden>
-    <div class="filters">
+    <div id="cat-head"></div>
+    <div class="filters cat-filters">
       <div class="search-wrap">
         <div class="search-field">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg>
@@ -149,6 +152,9 @@
         <button type="button" data-level="gr" aria-pressed="false">Graduate</button>
         <button type="button" data-level="prep" aria-pressed="false">Prep</button>
       </div>
+      <label class="cat-check"><input type="checkbox" id="cat-nopre"> No prerequisites</label>
+      <label class="cat-check"><input type="checkbox" id="cat-nottaken"> Hide taken</label>
+      <button type="button" class="btn small" id="cat-finder">Find what fits my week</button>
       <span class="cat-sub" id="cat-count"></span>
     </div>
     <div class="catalog" id="catalog"></div>
@@ -171,6 +177,26 @@
   <!-- ------------------------------------------------------------------ map -->
   <section class="view" id="view-map" hidden>
     <div id="map-body"></div>
+  </section>
+
+  <section class="view" id="view-gpa" hidden>
+    <div id="gpa-body"></div>
+  </section>
+
+  <section class="view" id="view-programmes" hidden>
+    <div id="programmes-body"></div>
+  </section>
+
+  <section class="view" id="view-tools" hidden>
+    <div id="tools-body"></div>
+  </section>
+
+  <section class="view" id="view-wallpaper" hidden>
+    <div id="wallpaper-body"></div>
+  </section>
+
+  <section class="view" id="view-ask" hidden>
+    <div id="ask-body"></div>
   </section>
 
   <footer>
@@ -196,27 +222,21 @@
     <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.2"></circle><path d="M8 4.6V8l2.4 1.6"></path></svg>
     Today
   </button>
-  <button type="button" data-view="plan" aria-selected="false">
-    <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="10.8" rx="1.6"></rect><path d="M1.8 6.2h12.4M5.6 6.2v7.2M10 2.6v10.8"></path></svg>
-    Plan
-  </button>
   <button type="button" data-view="courses" aria-selected="false">
     <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h4a2 2 0 012 2v8a1.6 1.6 0 00-1.4-1H2.5zM13.5 3.5h-4a2 2 0 00-2 2v8a1.6 1.6 0 011.4-1h4.6z"></path></svg>
     Courses
   </button>
-  <button type="button" data-tools aria-haspopup="menu" aria-expanded="false" id="tools-btn-m">
+  <button type="button" data-view="plan" aria-selected="false">
+    <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="10.8" rx="1.6"></rect><path d="M1.8 6.2h12.4M5.6 6.2v7.2M10 2.6v10.8"></path></svg>
+    Degree
+  </button>
+  <button type="button" data-menu="more" aria-haspopup="menu" aria-expanded="false" id="more-btn">
     <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"></circle><circle cx="8" cy="8" r="1.3"></circle><circle cx="12.5" cy="8" r="1.3"></circle></svg>
     More
   </button>
 </nav>
 
-<div class="tools-pop" id="tools-pop" role="menu" aria-label="Tools" hidden>
-  <button type="button" role="menuitem" data-view="grades" aria-selected="false"><span class="tp-ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 13.5V8.5M6.5 13.5V5M10 13.5V7M13.5 13.5V2.5"></path></svg></span><span><b>Grades</b><small>Marks, averages and attendance</small></span></button>
-  <button type="button" role="menuitem" data-view="exams" aria-selected="false"><span class="tp-ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h6l2.5 2.5v9.9H4z"></path><path d="M6.2 7.4l1.3 1.3 2.4-2.6M6.2 11h3.8"></path></svg></span><span><b>Exams</b><small>Every final of the term, by day</small></span></button>
-  <button type="button" role="menuitem" data-view="rooms" aria-selected="false"><span class="tp-ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 2.5h8v11H4z"></path><circle cx="9.7" cy="8.2" r=".7" fill="currentColor" stroke="none"></circle></svg></span><span><b>Rooms</b><small>Free rooms and every booking</small></span></button>
-  <button type="button" role="menuitem" data-view="map" aria-selected="false"><span class="tp-ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 3.6l4-1.4 4.4 1.6 4-1.4v10l-4 1.4-4.4-1.6-4 1.4z"></path><path d="M5.8 2.2v10M10.2 3.8v10"></path></svg></span><span><b>Map</b><small>Find a room, floor by floor</small></span></button>
-  <button type="button" role="menuitem" data-view="guides" aria-selected="false"><span class="tp-ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h7.5L13 5v8.5H3z"></path><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3"></path></svg></span><span><b>Guides</b><small>Registration, finals and dates</small></span></button>
-</div>
+<div class="tools-pop" id="nav-pop" role="menu" aria-label="Pages" hidden></div>
 
 <div id="toast-host"></div>
 
@@ -231,6 +251,7 @@
 <dialog id="dlg-course">
   <div class="dlg-head">
     <h2 id="course-dlg-title">Course</h2>
+    <span id="course-fav"></span>
     <button class="icon-btn" type="button" data-close aria-label="Close">✕</button>
   </div>
   <div class="dlg-body" id="course-body"></div>

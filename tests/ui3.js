@@ -696,14 +696,14 @@ async function plansTest() {
     check('a room lists its week picker and the grid renders', await p.locator('[data-room-week]').count() >= 1 && await p.locator('#room-grid .tt').count() === 1, bkRoom);
   }
   // guides: list, reader, deep link, back
-  await p.click('#tools-btn'); await p.click('#tools-pop [data-view="guides"]'); await p.waitForTimeout(300);
+  await p.click('.tabs [data-view="tools"]'); await p.click('#subnav [data-view="guides"]'); await p.waitForTimeout(300);
   const gCards = await p.locator('#guides-body .guide-card').count();
   await p.click('#guides-body .guide-card >> nth=0'); await p.waitForTimeout(200);
   check('the Guides tab lists guides and opens one at #guide/<slug>', gCards >= 3 && await p.locator('.guide h1').count() === 1
     && (await p.evaluate(() => location.hash)).startsWith('#guide/'), `${gCards}`);
   await p.click('[data-guide-back]'); await p.waitForTimeout(100);
   // floor maps: floors, search, a room's day, the way to its week and back
-  await p.click('#tools-btn'); await p.click('#tools-pop [data-view="map"]'); await p.waitForSelector('#map-body .fp-room');
+  await p.click('.tabs [data-view="rooms"]'); await p.click('#subnav [data-view="map"]'); await p.waitForSelector('#map-body .fp-room');
   const mapRooms = await p.locator('#map-body .fp-room').count();
   await p.click('[data-map-floor="2"]'); await p.waitForTimeout(100);
   const f2 = await p.locator('.fp-room[data-map-room="2019"]').count();
@@ -716,6 +716,42 @@ async function plansTest() {
   await p.click('[data-map-show]'); await p.waitForTimeout(200);
   check('a mapped room links to its week in Rooms, and Rooms links back to the map', toWeek && await p.evaluate(() => store.view) === 'map'
     && await p.locator('.fp-room.on[data-map-room="G032"]').count() === 1);
+  // the timetable's toolbar, table settings and appearance
+  await p.evaluate(() => { setView('timetable'); store.prefs.toolbarOpen = true; render(); });
+  await p.click('#act-table'); await p.click('[data-tile="showCrn"]'); await p.keyboard.press('Escape');
+  await p.click('#act-look'); await p.click('[data-setting="palette"] [data-value="vivid"]'); await p.click('[data-setting="colorBy"] [data-value="type"]'); await p.keyboard.press('Escape');
+  const look = await p.evaluate(() => ({ crn: !!document.querySelector('#grid .b-crn'), pal: document.documentElement.dataset.palette, lec: [...new Set([...document.querySelectorAll('#grid .blk')].filter((b) => /LEC/.test(b.textContent)).map((b) => /c\d/.exec(b.className)[0]))].length }));
+  check('table settings add a line to the classes; appearance changes palette and colours by type', look.crn && look.pal === 'vivid' && look.lec === 1, JSON.stringify(look));
+  await p.click('#act-panel'); const below = await p.locator('#tt-layout.below').count();
+  await p.click('#actions [data-orientation="v"]'); const cols = await p.locator('#grid .tt-v').count();
+  await p.click('#tb-toggle');
+  check('the panel moves below, the layout flips, and the toolbar folds away with CRNs still there', below === 1 && cols === 1 && await p.isHidden('#actions') && await p.isVisible('#act-crn'));
+  await p.evaluate(() => { ['palette', 'colorBy', 'showCrn', 'panel', 'toolbarOpen'].forEach((k) => delete store.prefs[k]); store.prefs.orientation = 'auto'; applyTheme(); render(); });
+  // courses by group, favourites
+  await p.click('.tabs [data-view="courses"]'); await p.click('#subnav [data-cat-group="programme"]'); await p.waitForSelector('[data-cat-sub="core"]');
+  await p.selectOption('#cat-program', 'BSCS'); await p.waitForSelector('[data-cat-sub="core"]'); await p.click('[data-cat-sub="core"]');
+  const core = await p.$$eval('#catalog .cat-item', (n) => n.map((e) => e.dataset.code).join(','));
+  await p.click('#subnav [data-cat-group="minors"]'); await p.click('[data-cat-minor="PHIL-MINOR"]'); await p.waitForSelector('#cat-head .cat-chips');
+  const phil = await p.$$eval('#catalog .cat-item[data-code]', (n) => n.map((e) => e.dataset.code));
+  check('courses group by programme and by minor', core === 'CS 301' && phil.length >= 1 && phil.every((c) => /^(HUM|PHIL) /.test(c)), `${core} | ${phil}`);
+  await p.click('#subnav [data-cat-group="topics"]'); await p.click('[data-cat-sub="ai"]');
+  const ai = await p.textContent('#catalog');
+  await p.click('#subnav [data-cat-group="all"]'); await p.click('[data-fav="ACC 201"]'); await p.click('#subnav [data-cat-group="favs"]');
+  check('topics pick courses by title, and a starred course waits in Favourites', /CS 412/.test(ai) && await p.$$eval('#catalog .cat-item[data-code]', (n) => n.map((e) => e.dataset.code).join()) === 'ACC 201');
+  // CGPA planner: 3.00 over 60 SU, 65 left, target 3.20 -> (3.2 * 125 - 180) / 65 = 3.38
+  await p.click('.tabs [data-view="plan"]'); await p.click('#subnav [data-view="gpa"]');
+  await p.evaluate(() => { store.gpa = { cgpa: '3', credits: '60', left: '65' }; renderGpa(); });
+  await p.fill('[data-gpa="target"]', '3.2');
+  const need = (await p.textContent('.gpa-table .mine td')).trim();
+  await p.selectOption('[data-gpa-term="CS 201"]', 'A');            // + 3 SU of A: (180 + 12) / 63 = 3.05
+  check('the CGPA planner works out what a target needs and what a grade does', need.startsWith('3.38') && (await p.textContent('.gpa-big b')) === '3.05', `${need} ${await p.textContent('.gpa-big b')}`);
+  await p.evaluate(() => { store.gpa = null; });
+  await p.click('#subnav [data-view="programmes"]'); await p.click('[data-pr-add]'); await p.selectOption('[data-pr-pick="1"]', 'BSCS'); await p.selectOption('[data-pr-pick="0"]', 'BSEE'); await p.waitForTimeout(150);
+  check('two programmes compare side by side with what they share', /129 SU/.test(await p.textContent('.pr-table')) && /125 SU/.test(await p.textContent('.pr-table')) && /Required in both/.test(await p.textContent('#programmes-body')));
+  await p.click('.tabs [data-view="tools"]'); await p.click('#tools-body [data-view="wallpaper"]'); await p.click('[data-wall="size"] [data-value="desktop"]');
+  check('the wallpaper previews at the chosen size', await p.getAttribute('.wall-prev svg', 'viewBox') === '0 0 960 540');
+  await p.click('#subnav [data-view="ask"]');
+  check('the AI prompt carries the timetable and leaves grades out', /CS 201 .*Lecture/.test(await p.inputValue('#ask-text')) && !/CGPA:/.test(await p.inputValue('#ask-text')));
   await p.click('#brand'); await p.waitForTimeout(200);
   check('the brand opens the home page with stats', !(await p.isHidden('#view-home')) && /Courses/.test(await p.textContent('.home-stats')));
   await p.click('.home-cta [data-go="timetable"]'); await p.waitForTimeout(150);
@@ -763,19 +799,10 @@ async function syllabusTest() {
   const teardown = setup();
   let failed = 0;
   try {
-    failed += await featuresTest();
-    failed += await doubleMajorTest();
-    failed += await minorsTest();
-    failed += await rulesTest();
-    failed += await deptRulesTest();
-    failed += await todayTest();
-    failed += await round27Test();
-    failed += await finalsCardTest();
-    failed += await takenFinderTest();
-    failed += await gradesTest();
-    failed += await syllabusTest();
-    failed += await suSyllabiTest();
-    failed += await plansTest();
+    // node tests/ui3.js plansTest gradesTest … runs only those
+    const only = process.argv.slice(2);
+    const all = { featuresTest, doubleMajorTest, minorsTest, rulesTest, deptRulesTest, todayTest, round27Test, finalsCardTest, takenFinderTest, gradesTest, syllabusTest, suSyllabiTest, plansTest };
+    for (const [name, test] of Object.entries(all)) if (!only.length || only.includes(name)) failed += await test();
   } finally {
     teardown();
   }

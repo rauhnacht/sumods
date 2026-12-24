@@ -1762,6 +1762,12 @@ function icon(name) {
     palette: '<path d="M8 2a6 6 0 100 12c1.1 0 1.5-.8 1.2-1.6-.4-1 .2-2 1.3-2h1.6c1.1 0 1.9-.8 1.9-2C14 4.7 11.4 2 8 2z"/><path d="M5 8.4v.1M6 5.4v.1M9.3 4.6v.1M11.5 6.8v.1"/>',
     tools: '<path d="M10.2 2.6a3.5 3.5 0 00-3.9 4.8L2.6 11.1a1.6 1.6 0 002.3 2.3l3.7-3.7a3.5 3.5 0 004.8-3.9l-2 2-2-.6-.6-2z"/>',
     refresh: '<path d="M13 8a5 5 0 11-1.6-3.7M13 2.5v2.8h-2.8"/>',
+    star: '<path d="M8 1.9l1.85 3.85 4.2.56-3.08 2.92.76 4.18L8 11.39l-3.73 2.02.76-4.18L1.95 6.31l4.2-.56z"/>',
+    phone: '<rect x="4" y="1.5" width="8" height="13" rx="1.8"/><path d="M7 12.3h2"/>',
+    chat: '<path d="M2 3.5h12v7.5H7.5L4.5 13.5V11H2z"/>',
+    scale: '<path d="M8 2.5v11M5 13.5h6M3 4.5h10M3 4.5L1.3 9h3.4zM13 4.5L11.3 9h3.4z"/>',
+    target: '<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/>',
+    map: '<path d="M1.5 4l4.3-1.5 4.4 1.5 4.3-1.5v9.5l-4.3 1.5-4.4-1.5L1.5 13.5zM5.8 2.5V12M10.2 4v9.5"/>',
     edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
   };
   return `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"
@@ -1837,32 +1843,172 @@ function pickResult(code) {
 
 /* ------------------------------------------------------------- catalog view */
 
+/* Courses, grouped the way Sabancı groups them: [key, label, menu line]. Lists come from the degree pages
+   (data/programs), topics from course titles. */
+const CAT_GROUPS = [
+  ['all', 'All courses', 'Everything offered this term'],
+  ['uni', 'University courses', 'The common courses in every degree'],
+  ['programme', 'By programme', 'Required, core, area and free electives'],
+  ['minors', 'Minors', 'What each minor is made of'],
+  ['faculty', 'Faculty courses', 'The FENS, FASS and SBS pools'],
+  ['science', 'Engineering & science', 'Courses with engineering or basic science ECTS'],
+  ['topics', 'Topics', 'From machine learning to film'],
+  ['favs', 'Favourites', 'The ones you starred'],
+];
+const TOPICS = [
+  ['ai', 'AI and machine learning', /machine learning|artificial intelligence|deep learning|neural net|computer vision|natural language proc|data mining|reinforcement/i],
+  ['code', 'Programming and software', /programming|software|algorithm|operating system|database|cyber|cryptograph/i],
+  ['data', 'Data and statistics', /statistic|data (science|analy|visual)|probability|analytics|stochastic|econometric/i],
+  ['money', 'Finance and economics', /financ|econom|accounting|invest|banking|monetary/i],
+  ['biz', 'Business and start-ups', /entrepren|marketing|management|strateg|negotiat|leadership|start-?up|supply chain/i],
+  ['green', 'Energy and environment', /\benergy\b(?!-)|environment|sustainab|climate|renewable|batter(y|ies)|solar|ecology/i],
+  ['health', 'Biology and health', /biolog|genetic|health|medic|cancer|immun|neuro(?!-?fuzzy)|protein/i],
+  ['robots', 'Robots, chips and devices', /robot|mechatronic|embedded|circuit|vlsi|semiconductor|sensor|control system|microprocessor/i],
+  ['art', 'Art and design', /design studio|graphic|drawing|painting|sculpt|photograph|visual|\bart\b|typograph|animation/i],
+  ['film', 'Film, music and books', /film|cinema|music|literature(?! survey)|novel|theat|poetry|\bopera\b|fiction/i],
+  ['past', 'History and culture', /histor|ottoman|archaeolog|civiliz|cultural|heritage|anthropolog/i],
+  ['mind', 'Mind and behaviour', /psycholog|cognit|behavio|emotion|personality|perception|\bmind\b/i],
+  ['state', 'Politics, law and society', /politic|\blaw\b|democra|foreign policy|conflict|gender|migration|sociolog|human rights|international relations/i],
+  ['lang', 'Languages', /arabic|persian|turkish language|\benglish\b|german|spanish|french|russian|chinese/i],
+];
+const isFav = (code) => (store.favs || []).includes(code);
+function toggleFav(code) {
+  store.favs = isFav(code) ? store.favs.filter((c) => c !== code) : [...(store.favs || []), code];
+  save();
+}
+const favBtn = (code) => `<button type="button" class="fav-btn" data-fav="${esc(code)}" aria-pressed="${isFav(code)}" title="${isFav(code) ? 'Remove from favourites' : 'Add to favourites'}" aria-label="${isFav(code) ? 'Remove' : 'Add'} ${esc(code)} ${isFav(code) ? 'from' : 'to'} favourites">${icon('star')}</button>`;
+
+/** A programme's requirements for browsing: null while its file loads (the page redraws when it's in), false when there's none. */
+function browseProgram(code) {
+  const cache = App.browse || (App.browse = {});
+  if (cache[code] === undefined) {
+    cache[code] = null;
+    const plan = planState();
+    const entryTerm = code === plan.program ? plan.entry : code === plan.program2 ? plan.entry2 : null;
+    loadRequirements(code, entryTerm).then((r) => { cache[code] = r || false; if (['courses', 'programmes'].includes(store.view)) render(); });
+  }
+  return cache[code];
+}
+const majorPrograms = () => (App.programs || []).filter((p) => !isMinor(p.code) && !isDM(p.code));
+const minorList = () => (App.programs || []).filter((p) => isMinor(p.code)).sort((a, b) => minorLabel(a.name).localeCompare(minorLabel(b.name)));
+/** The student's own programme when the plan has one: its lists are the ones that apply to them. */
+const homeProgram = () => planState().program || (majorPrograms()[0] || {}).code;
+const catProgram = () => (majorPrograms().some((p) => p.code === App.catProgram) ? App.catProgram : homeProgram());
+
+/** What the chosen group holds: { codes: Set or null for "everything", subs: [[key, label, codes]], note, loading, ects }. */
+function catGroupSet() {
+  const group = App.catGroup || 'all';
+  const kindSet = (r, kind) => new Set((r.groups || []).filter((g) => g.kind === kind).flatMap((g) => flatCourseCodes(g.courses)));
+  const union = (subs) => new Set(subs.flatMap(([, , codes]) => [...codes]));
+  const pick = (subs, rest = {}) => ({ subs, codes: (subs.find(([k]) => k === App.catSub) || [null, null, union(subs)])[2], ...rest });
+  if (group === 'favs') return { codes: new Set(store.favs || []) };
+  if (group === 'topics') {
+    const subs = TOPICS.map(([k, label, re]) => [k, label, new Set(App.idx.courses.filter((c) => re.test(c.title || '')).map((c) => c.code))]).filter((x) => x[2].size);
+    return pick(subs, { note: 'Picked out by course title, so a topic can miss a course or two.' });
+  }
+  if (group === 'science') {
+    if (!App.infoAll && !App.info) return { loading: true };
+    const having = (key) => new Set(App.idx.courses.filter((c) => ((courseInfo(c.code) || {})[key] || 0) > 0).map((c) => c.code));
+    return pick([['eng', 'Engineering', having('eng')], ['bs', 'Basic science', having('bs')]],
+      { ects: true, note: 'Engineering programmes ask for a number of engineering and basic science ECTS on top of the course lists. These are the courses that carry some.' });
+  }
+  if (!['uni', 'faculty', 'programme', 'minors'].includes(group)) return { codes: null };
+  if (!(App.programs || []).length) return { loading: App.programs === undefined, codes: new Set() };
+  if (group === 'minors') {
+    const m = minorList().find((x) => x.code === App.catMinor);
+    if (!m) return { cards: true, codes: new Set() };
+    const r = browseProgram(m.code);
+    if (!r) return { loading: r === null, codes: new Set() };
+    return pick(r.groups.filter((g) => (g.courses || []).length).map((g, i) => [`g${i}`, g.name.replace(/ Courses$/i, ''), new Set(flatCourseCodes(g.courses))]), { program: r });
+  }
+  const r = browseProgram(group === 'programme' ? catProgram() : homeProgram());
+  if (!r) return { loading: r === null, codes: new Set() };
+  const all = [...new Set(r.groups.flatMap((g) => flatCourseCodes(g.courses)))];
+  if (group === 'uni') return { codes: kindSet(r, 'university'), note: 'Most are first-year courses everyone takes; for the HUM ones you choose. Your programme\'s own page in Programmes says how many you need.' };
+  if (group === 'faculty') {
+    const schools = (App.ruleDefs || {}).schools || {};
+    const pool = [...kindSet(r, 'faculty')];
+    const of = (f) => new Set(pool.filter((c) => (schools[f] || []).includes(c.split(' ')[0])));
+    return pick(['FENS', 'FASS', 'SBS'].map((f) => [f, f, of(f)]), { note: 'Every degree asks for a few courses from these pools. The mix depends on your faculty: see Programmes.' });
+  }
+  const labels = { required: 'Required', core: 'Core electives', area: 'Area electives', free: 'Free electives' };
+  return pick(Object.entries(labels).map(([k, label]) => [k, label, kindSet(r, k)]).filter((x) => x[2].size), { program: r, size: all.length });
+}
+
+function renderCatalogHead(set) {
+  const group = App.catGroup || 'all';
+  const [, label] = CAT_GROUPS.find(([k]) => k === group) || CAT_GROUPS[0];
+  const here = (codes) => [...codes].filter((c) => App.idx.byCode.has(c)).length;
+  const chip = (key, text, n) => `<button type="button" class="chip-btn" data-cat-sub="${esc(key)}" aria-pressed="${(App.catSub || '') === key}">${esc(text)} <small>${n}</small></button>`;
+  let picker = '';
+  if (group === 'programme') {
+    picker = `<select class="select" id="cat-program" aria-label="Programme">${majorPrograms().map((p) => `<option value="${esc(p.code)}"${p.code === catProgram() ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
+  } else if (group === 'minors' && !set.cards) {
+    picker = `<select class="select" id="cat-minor" aria-label="Minor"><option value="">All minors</option>${minorList().map((p) => `<option value="${esc(p.code)}"${p.code === App.catMinor ? ' selected' : ''}>${esc(minorLabel(p.name))}</option>`).join('')}</select>`;
+  }
+  const p = set.program;
+  const line = p ? `${creditText(p.totalCredits ?? null, p.totalEcts) || ''}${p.entry && p.entry !== 'any' ? `${p.totalCredits ? ', ' : ''}for students entering in ${termLabel(p.entry)}` : ''}` : set.note;
+  $('#cat-head').innerHTML = group === 'all' ? '' : `
+    <div class="page-head"><h2>${esc(label)}</h2>${picker}${p ? `<button type="button" class="btn quiet small" data-see-program="${esc(p.code)}">Full requirements</button>` : ''}</div>
+    ${line ? `<p class="cat-sub page-note">${esc(line)}</p>` : ''}
+    ${set.subs && set.subs.length > 1 ? `<div class="cat-chips">${group === 'topics' ? '' : chip('', 'All', here(new Set(set.subs.flatMap((x) => [...x[2]]))))}${set.subs.map(([k, t, codes]) => chip(k, t, here(codes))).join('')}</div>` : ''}`;
+}
+
+function minorCards() {
+  return `<div class="minor-grid">${minorList().map((m) => `<button type="button" class="minor-card" data-cat-minor="${esc(m.code)}"><b>${esc(minorLabel(m.name))}</b>
+    ${planState().minors.some((x) => x.code === m.code) ? '<small>In your plan</small>' : ''}</button>`).join('')}</div>`;
+}
+
 function renderCatalog() {
+  if (App.catGroup === 'topics' && !App.catSub) App.catSub = TOPICS[0][0];
+  const set = catGroupSet();
+  renderCatalogHead(set);
+  $('.filters.cat-filters').hidden = !!set.cards;
+  if (set.cards || set.loading) { $('#catalog').innerHTML = set.cards ? minorCards() : '<p class="empty-note">Loading…</p>'; $('#cat-count').textContent = ''; return; }
   const q = $('#cat-search').value;
   const subj = $('#cat-subject').value;
   const level = App.catLevel || 'all';
   let list = q.trim() ? searchCourses(q, 400) : App.idx.courses;
+  if (set.codes) list = list.filter((c) => set.codes.has(c.code));
   if (subj !== 'all') list = list.filter((c) => c.subj === subj);
   if (level !== 'all') list = list.filter((c) => c.level === ({ ug: 'UG', gr: 'GR', prep: 'PREP' })[level]);
+  if ($('#cat-nopre').checked) list = list.filter((c) => courseInfo(c.code) && !requirementGroups(c.code).length);
+  if ($('#cat-nottaken').checked) { const taken = takenCourses(); list = list.filter((c) => !taken.has(c.code)); }
   App.catalogList = list;
   const shown = list.slice(0, App.catalogLimit);
   $('#cat-count').textContent = `${list.length} course${list.length === 1 ? '' : 's'}`;
+  const off = set.codes ? [...set.codes].filter((c) => !App.idx.byCode.has(c) && (subj === 'all' || c.split(' ')[0] === subj)
+    && (!q.trim() || fold(c).includes(fold(q.trim())))).sort((a, b) => naturalKey(a).localeCompare(naturalKey(b))) : [];
+  if (off.length && App.catOff && !App.union) ensureUnion().then(() => { if (store.view === 'courses') renderCatalog(); });
+  const facts = (code) => {
+    const c = App.idx.byCode.get(code), i = courseInfo(code) || {};
+    if (set.ects) return [i.eng ? `${i.eng} engineering` : '', i.bs ? `${i.bs} basic science` : ''].filter(Boolean).join(', ') + ' ECTS';
+    return creditText(c ? c.credits : null, ectsOf(code));
+  };
   $('#catalog').innerHTML = shown.map((c) => {
     const added = !!entry(c.code);
     const parts = c.components.map((cp) => `${cp.label || cp.code} ×${cp.sections.length}`).join(', ');
     const isOpen = App.catOpen === c.code;
     return `<div class="cat-item${isOpen ? ' open' : ''}" data-code="${esc(c.code)}">
-      <button class="cat-head" type="button" data-act="toggle">
-        <span class="grow">
-          <span class="cat-code">${esc(c.code)}</span> <span class="cat-title">${esc(c.title)}</span>
-          <span class="cat-sub">${esc(parts)}${c.instructors[0] ? ` — ${esc(c.instructors.slice(0, 2).join(', '))}` : ''}</span>
-        </span>
-        <span class="cat-add"><span class="btn ${added ? 'quiet' : ''}" data-act="add">${added ? 'Remove' : 'Add'}</span></span>
-      </button>
+      <div class="cat-top">
+        <button class="cat-head" type="button" data-act="toggle" aria-expanded="${isOpen}">
+          <span class="grow">
+            <span class="cat-code">${esc(c.code)}</span> <span class="cat-title">${esc(c.title)}</span>
+            <span class="cat-sub">${esc([facts(c.code), parts, c.instructors.slice(0, 2).join(', ')].filter(Boolean).join(' · '))}</span>
+          </span>
+        </button>
+        ${favBtn(c.code)}
+        <button type="button" class="btn${added ? ' quiet' : ''}" data-act="add">${added ? 'Remove' : 'Add'}</button>
+      </div>
       <div class="cat-body">${isOpen ? courseDetailHTML(c) : ''}</div>
     </div>`;
   }).join('') + (list.length > shown.length
-    ? `<button class="btn" id="cat-more" type="button">Show ${Math.min(200, list.length - shown.length)} more</button>` : '');
+    ? `<button class="btn" id="cat-more" type="button">Show ${Math.min(200, list.length - shown.length)} more</button>` : '')
+    + (!list.length ? `<p class="empty-note">${App.catGroup === 'favs' && !(store.favs || []).length ? 'Nothing starred yet. The star beside any course keeps it here, whichever term you\'re looking at.'
+      : off.length ? `None of these are offered in ${esc(App.idx.name)}.` : 'No course matches these filters.'}</p>` : '')
+    + (off.length ? `<button type="button" class="btn quiet" id="cat-off" aria-expanded="${!!App.catOff}">${App.catOff ? 'Hide' : 'Show'} ${off.length} on this list not offered in ${esc(App.idx.name)}</button>
+      ${App.catOff ? off.map((code) => `<div class="cat-item off"><div class="cat-top"><button type="button" class="cat-head" data-open-course="${esc(code)}"><span class="grow">
+        <span class="cat-code">${esc(code)}</span> <span class="cat-title">${esc(((App.union && App.union.get(code)) || {}).title || '')}</span></span></button>${favBtn(code)}</div></div>`).join('') : ''}` : '');
 }
 
 /** Escapes text and turns course codes ("ACC 301", "MATH201") into buttons that open that course. */
@@ -2053,6 +2199,7 @@ function openCourseDialog(code, { keepPolling = false } = {}) {
   $('#course-add').textContent = course.offTerm ? `Not offered in ${App.idx.name}` : added ? 'Remove from timetable' : 'Add to timetable';
   $('#course-add').disabled = !!course.offTerm;
   $('#course-add').dataset.code = code;
+  $('#course-fav').innerHTML = favBtn(course.code);
   if (!$('#dlg-course').open) $('#dlg-course').showModal();
   if (LIVE_SEATS && !keepPolling && !course.offTerm) startSeatsPolling(code, course);
 }
@@ -3437,6 +3584,7 @@ function renderRooms() {
    the walls — the building's outline, its courtyard and every room as a shape the page can light up. Rooms are named as in the
    schedule without the building ("G032" in FENS is "FENS G032"). */
 async function loadMaps() {
+  if (!SHOW_MAP) return (App.maps = null);
   if (App.maps !== undefined) return App.maps;
   if (window.SUMODS_DATA) return (App.maps = window.SUMODS_DATA.maps || null);
   App.maps = await fetchJSON('data/maps.json').catch(() => null);
@@ -3447,6 +3595,7 @@ const mapKey = (s) => String(s || '').toUpperCase().replace(/\s+/g, '');
 
 /** Where a room is on the maps: { b, f, name } for "FENS G032" (or "fens g032", "G032"), else null. */
 function mapFind(room) {
+  if (!SHOW_MAP) return null;
   if (!App.maps) return null;
   const k = mapKey(room);
   for (const b of App.maps.buildings) {
@@ -3577,6 +3726,7 @@ function mapSide(b, f, name) {
 }
 
 async function openMapHash(h) {
+  if (!SHOW_MAP) { setView('rooms'); return; }
   await loadMaps();
   if (!(h.room && showOnMap(`${h.b} ${h.room}`))) {
     if (App.maps && App.maps.buildings.some((b) => b.id === h.b)) App.mapAt = { b: h.b, f: null, room: null, zoom: 1 };
@@ -4211,7 +4361,7 @@ function timetableSVG() {
 
 /** The timetable as a phone wallpaper: days as columns, sized for an iPhone 13 screen (390 x 844 pt, exported
  * at 3x = 1170 x 2532 px). The top is left clear for the lock-screen clock, and each class shows its room. */
-function timetableColumnsSVG() {
+function timetableColumnsSVG({ W = 390, H = 844, back = 'auto', line = 'room', clock: gap = true, size = 'iphone' } = {}) {
   const css = getComputedStyle(document.documentElement);
   const token = (name, fallback) => (css.getPropertyValue(name) || fallback).trim();
   const blocks = planBlocks();
@@ -4220,11 +4370,14 @@ function timetableColumnsSVG() {
   const span = endMin - startMin;
   const days = [0, 1, 2, 3, 4];
   if (blocks.some((b) => b.day === 5)) days.push(5);
-  const W = 390, H = 844, side = 10, axisW = 30, headY = 156, top = 166, bottom = H - 96;
+  const wide = size === 'desktop', big = size === 'tablet';
+  const side = wide ? 40 : big ? 24 : 10, axisW = 30;
+  const top = wide ? 60 : gap ? Math.round(H * 0.197) : 52, headY = top - 10, bottom = H - (wide ? 40 : gap ? 96 : 30);   // the lock screen's clock above, its buttons below
   const colW = (W - side * 2 - axisW) / days.length;
   const hourH = (bottom - top) / (span / 60);
-  const ink = token('--ink', '#13213c'), ink3 = token('--ink-3', '#7b869d');
-  const rule = token('--rule', '#dde3ec'), paper = token('--paper', '#f2f5f9');
+  const brand = back === 'brand';
+  const ink = brand ? '#ffffff' : token('--ink', '#13213c'), ink3 = brand ? 'rgba(255,255,255,.75)' : token('--ink-3', '#7b869d');
+  const rule = brand ? 'rgba(255,255,255,.22)' : token('--rule', '#dde3ec'), paper = brand ? token('--brand', '#004c97') : token('--paper', '#f2f5f9');
   const fit = (text, width, size) => {
     const room = Math.max(1, Math.floor(width / (size * 0.62)));
     return text.length <= room ? text : `${text.slice(0, Math.max(1, room - 1))}…`;
@@ -4251,7 +4404,8 @@ function timetableColumnsSVG() {
       const tw = w - 8;
       out.push(`<rect x="${x}" y="${y}" width="${w - 2}" height="${h}" rx="5" fill="${shade('bg', '#d9e6ff')}" stroke="${shade('edge', '#a8c4f7')}" stroke-width=".8"/>`);
       const code = `${b.code}${b.group && b.group !== '0' ? ` ${b.group}` : ''}`;
-      const lines = fitLines(code, b.where || '', w - 7, h - 4);
+      const under = line === 'time' ? hhmm(b.start) : line === 'none' ? '' : b.where || '';
+      const lines = fitLines(code, under, w - 7, h - 4, big ? 15 : wide ? 12 : 9.5);
       lines.items.forEach((ln, i) => {
         out.push(`<text x="${x + 4}" y="${y + 3 + lines.size * (i + 0.9) + i * 1.5}" font-size="${lines.size}" ${ln.bold ? 'font-weight="700" ' : 'opacity=".85" '}fill="${fg}">${esc(ln.text)}</text>`);
       });
@@ -4263,13 +4417,13 @@ function timetableColumnsSVG() {
 
 /** Text for a small block: the course code (bold) and its room, always both. Tries the two-line form first and
  * breaks into one word per line (EE / 321 / FENS / L035) when the block is narrow; the font shrinks to fit. */
-function fitLines(code, room, width, height) {
+function fitLines(code, room, width, height, max = 9.5) {
   const words = (t) => String(t).split(/\s+/).filter(Boolean);
   const forms = [
     [{ text: code, bold: true }, ...(room ? [{ text: room }] : [])],
     [...words(code).map((text) => ({ text, bold: true })), ...words(room).map((text) => ({ text }))],
   ];
-  for (let size = 9.5; size >= 6; size -= 0.5) {
+  for (let size = max; size >= 6; size -= 0.5) {
     for (const items of forms) {
       const wide = Math.max(...items.map((ln) => ln.text.length * size * (ln.bold ? 0.68 : 0.6)));
       if (wide <= width && items.length * (size + 1.5) <= height) return { size, items };
@@ -4285,16 +4439,20 @@ function openImageDialog() {
     <label class="opt"><input type="radio" name="img-layout" value="columns" checked>
       <span><b>Columns</b> — days side by side, sized for an iPhone 13 screen (1170 × 2532) so it works as a wallpaper. Courses show their room.</span></label>
     <label class="opt"><input type="radio" name="img-layout" value="rows">
-      <span><b>Rows</b> — one row per day, wide, for sharing or printing.</span></label>`;
+      <span><b>Rows</b> — one row per day, wide, for sharing or printing.</span></label>
+    <p class="cat-sub">Other phones, a tablet or a desktop, light or dark: <button type="button" class="link-btn" data-view="wallpaper">Wallpaper</button>.</p>`;
   $('#dlg-image').showModal();
 }
 
 async function saveTimetableImage(layout = 'rows') {
   const columns = layout === 'columns';
   const svg = columns ? timetableColumnsSVG() : timetableSVG();
+  await savePicture(svg, `sumods-${store.term}${columns ? '-phone' : ''}`, columns ? 3 : 2);
+}
+
+/** Draws an SVG to a PNG at `scale` and saves it; the SVG itself when the browser can't. */
+async function savePicture(svg, name, scale) {
   if (!svg) { toast('Add a course first'); return; }
-  const name = `sumods-${store.term}${columns ? '-phone' : ''}`;
-  const scale = columns ? 3 : 2;
   try {
     const image = await new Promise((resolve, reject) => {
       const img = new Image();
@@ -5650,6 +5808,359 @@ function applyTheme() {
   }
 }
 
+/* --------------------------------------------------------------------- tools */
+
+const pageHead = (title, text) => `<div class="page-head"><h2>${esc(title)}</h2></div><p class="cat-sub page-note">${esc(text)}</p>`;
+
+/* CGPA planner: the average as it stands (from the plan's grades, or typed in), what this term and any repeats
+   would do to it, and the average the rest of the degree needs for a target. Kept in store.gpa. */
+
+const GPA_GRADES = Object.entries(GRADE_POINTS).filter(([g]) => g !== 'NA');
+const round2 = (n) => (Math.round(n * 100 + 1e-7) / 100).toFixed(2);
+
+function gpaState() {
+  const g = store.gpa || (store.gpa = {});
+  if (!g.term) g.term = {};
+  if (!g.repeat) g.repeat = {};
+  return g;
+}
+
+/** This term's courses that can still get a grade: on the timetable, with credits, not graded in the plan yet. */
+function gpaTermCourses() {
+  const graded = new Set(allPlanned().filter((c) => c.term === store.term && c.grade).map((c) => c.code));
+  return tt().order.map((code) => App.idx.byCode.get(code)).filter((c) => c && c.credits && !graded.has(c.code));
+}
+
+const gpaGraded = () => allPlanned().filter((c) => GRADE_POINTS[c.grade] !== undefined && c.credits);
+
+function gpaNumbers() {
+  const g = gpaState();
+  const plan = gpaOf(gpaGraded());
+  const typed = (v, fallback) => (v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? fallback : Number(v));
+  const cgpa = Math.min(4, Math.max(0, typed(g.cgpa, plan ? plan.gpa : 0)));
+  const credits = Math.max(0, typed(g.credits, plan ? plan.credits : 0));
+  let points = cgpa * credits, total = credits, termPoints = 0, termCredits = 0;
+  gpaTermCourses().forEach((c) => {
+    const v = GRADE_POINTS[g.term[c.code]];
+    if (v === undefined) return;
+    termPoints += v * c.credits; termCredits += c.credits;
+  });
+  gpaGraded().forEach((c) => {                              // a repeat swaps the old grade for the new one
+    const v = GRADE_POINTS[g.repeat[`${c.term}|${c.code}`]];
+    if (v !== undefined) points += (v - GRADE_POINTS[c.grade]) * c.credits;
+  });
+  points += termPoints; total += termCredits;
+  const program = currentProgram();
+  const need = program && program.totalCredits ? program.totalCredits : 0;
+  const done = Math.max(earnedCredits(allPlanned()), credits) + termCredits;
+  const left = Math.max(0, typed(g.left, need ? Math.max(0, need - done) : 0));
+  return { plan, cgpa, credits, points, total, left, need, termGpa: termCredits ? termPoints / termCredits : null, termCredits, now: total ? points / total : null };
+}
+
+function gpaOutHTML() {
+  const n = gpaNumbers();
+  const g = gpaState();
+  const custom = Number(g.target);
+  const targets = [...new Set([2, 2.5, 3, 3.5].concat(custom > 0 && custom <= 4 ? [custom] : []))].sort((a, b) => a - b);
+  const nearest = (v) => GPA_GRADES.filter(([, p]) => p >= v - 1e-9).pop();
+  const rows = targets.map((t) => {
+    const need = n.left ? (t * (n.total + n.left) - n.points) / n.left : null;
+    let text = '', cls = '';
+    if (need === null) { cls = n.now !== null && n.now >= t - 1e-9 ? 'ok' : 'bad'; text = cls === 'ok' ? 'Reached' : 'Not reached'; }
+    else if (need <= 0) { cls = 'ok'; text = 'Safe, whatever comes'; }
+    else if (need > 4 + 1e-9) { cls = 'bad'; text = 'Out of reach'; }
+    else { const letter = nearest(need); text = `${round2(need)}<small>about ${letter[0]} on average</small>`; }
+    return `<tr class="${cls}${t === custom ? ' mine' : ''}"><th>${t.toFixed(2)}</th><td>${text}</td></tr>`;
+  }).join('');
+  const best = n.total + n.left ? (n.points + 4 * n.left) / (n.total + n.left) : null;
+  const delta = n.now !== null && n.credits ? n.now - n.cgpa : 0;
+  return `<div class="gpa-big"><span>CGPA after this</span><b>${n.now === null ? '–' : round2(n.now)}</b>
+      ${Math.abs(delta) >= 0.005 ? `<em class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${round2(Math.abs(delta))}</em>` : ''}
+      ${n.termGpa !== null ? `<small>This term alone: ${round2(n.termGpa)} over ${n.termCredits} SU</small>` : '<small>Pick grades to see it move</small>'}</div>
+    <h3 class="look-h">Average you need over the ${n.left ? `next ${n.left} SU` : 'rest'}</h3>
+    ${n.left ? '' : '<p class="cat-sub">Enter the credits you have left to see what each target takes.</p>'}
+    <table class="gpa-table"><thead><tr><th>To finish with</th><td>you need</td></tr></thead><tbody>${rows}</tbody></table>
+    ${best !== null && n.left ? `<p class="cat-sub">Straight A's from here would end at ${round2(best)}.</p>` : ''}`;
+}
+
+function renderGpa() {
+  const host = $('#gpa-body');
+  if (host.contains(document.activeElement) && document.activeElement.matches('input')) { $('#gpa-out').innerHTML = gpaOutHTML(); return; }
+  if (!App.union) ensureUnion().then(() => { if (store.view === 'gpa') renderGpa(); });
+  const g = gpaState();
+  const n = gpaNumbers();
+  const options = (value, blank) => `<option value="">${blank}</option>${GPA_GRADES.map(([k]) => `<option${k === value ? ' selected' : ''}>${k}</option>`).join('')}`;
+  const num = (id, label, value, placeholder, attrs) => `<label class="gpa-field"><span>${label}</span><input type="number" class="gpa-in" data-gpa="${id}" value="${value ?? ''}" placeholder="${placeholder}" ${attrs}></label>`;
+  const term = gpaTermCourses();
+  const graded = gpaGraded().sort((a, b) => GRADE_POINTS[a.grade] - GRADE_POINTS[b.grade] || a.code.localeCompare(b.code));
+  const row = (c, key, attr, value, blank) => `<label class="gpa-row"><span class="cat-code">${esc(c.code)}</span><span class="sem-title">${esc(c.title || '')}</span><span class="sem-cr">${c.credits} SU</span>
+    ${c.grade ? `<span class="gpa-old">${esc(c.grade)}</span>` : ''}<select class="grade-select" ${attr}="${esc(key)}" aria-label="Grade for ${esc(c.code)}">${options(value, blank)}</select></label>`;
+  host.innerHTML = `${pageHead('CGPA planner', 'Try grades and see where your average lands. Nothing here changes your degree plan.')}
+    <div class="gpa-layout"><div>
+      <section class="card tool-card"><h3 class="look-h">Where you stand</h3>
+        <div class="gpa-fields">
+          ${num('cgpa', 'CGPA now', g.cgpa, n.plan ? round2(n.plan.gpa) : '0.00', 'min="0" max="4" step="0.01" inputmode="decimal"')}
+          ${num('credits', 'Credits in it (SU)', g.credits, n.plan ? n.plan.credits : '0', 'min="0" max="300" step="1" inputmode="decimal"')}
+          ${num('left', 'Credits left after this term', g.left, n.need ? gpaNumbers().left : 'e.g. 60', 'min="0" max="300" step="1" inputmode="decimal"')}
+          ${num('target', 'Your target', g.target, 'e.g. 3.20', 'min="0" max="4" step="0.01" inputmode="decimal"')}
+        </div>
+        <p class="cat-sub">${n.plan ? `Empty boxes use your degree plan${n.need ? ` (${n.need} SU to graduate)` : ''}.` : 'Your degree plan has no grades yet: type your numbers, or <button type="button" class="link-btn" data-view="plan">import your transcript</button> there.'}</p></section>
+      <section class="card tool-card"><h3 class="look-h">This term: ${esc(App.idx.name)}</h3>
+        ${term.length ? term.map((c) => row(c, c.code, 'data-gpa-term', g.term[c.code], '–')).join('') : '<p class="empty-note">No courses on your timetable waiting for a grade.</p>'}</section>
+      ${graded.length ? `<details class="card tool-card"${Object.values(g.repeat).some(Boolean) ? ' open' : ''}><summary class="look-h">What if you repeat a course?</summary>
+        <p class="cat-sub">Counts the new grade instead of the old one. Lowest grades first.</p>
+        ${graded.slice(0, 40).map((c) => row(c, `${c.term}|${c.code}`, 'data-gpa-repeat', g.repeat[`${c.term}|${c.code}`], 'keep')).join('')}</details>` : ''}
+    </div>
+    <aside class="card tool-card gpa-out" id="gpa-out" aria-live="polite">${gpaOutHTML()}</aside></div>`;
+}
+
+/* Programmes: any major or minor's requirements, up to three side by side. */
+
+function compareCodes() {
+  const known = (store.prefs.compare || []).filter((c) => (App.programs || []).some((p) => p.code === c));
+  return known.length ? known.slice(0, 3) : [homeProgram()].filter(Boolean);
+}
+const programTitle = (p) => (isMinor(p.code) ? `${minorLabel(p.name)} minor` : p.name);
+
+function renderProgrammes() {
+  const host = $('#programmes-body');
+  if (!(App.programs || []).length) { host.innerHTML = '<p class="empty-note">Loading…</p>'; return; }
+  if (!App.union) ensureUnion().then(() => { if (store.view === 'programmes') renderProgrammes(); });
+  const codes = compareCodes();
+  const cols = codes.map((code) => ({ code, r: browseProgram(code) }));
+  const options = (sel) => {
+    const opt = (p) => `<option value="${esc(p.code)}"${p.code === sel ? ' selected' : ''}${codes.includes(p.code) && p.code !== sel ? ' disabled' : ''}>${esc(isMinor(p.code) ? minorLabel(p.name) : p.name)}</option>`;
+    return `<optgroup label="Majors">${majorPrograms().map(opt).join('')}</optgroup><optgroup label="Double majors">${App.programs.filter((p) => isDM(p.code)).map(opt).join('')}</optgroup><optgroup label="Minors">${minorList().map(opt).join('')}</optgroup>`;
+  };
+  const ready = cols.filter((c) => c.r);
+  const KINDS = [['university', 'University courses'], ['required', 'Required'], ['core', 'Core electives'], ['area', 'Area electives'], ['free', 'Free electives'], ['faculty', 'Faculty courses'], ['engineering', 'Engineering'], ['basicscience', 'Basic science']]
+    .filter(([k]) => ready.some((c) => c.r.groups.some((g) => g.kind === k)));
+  const chip = (slot) => {
+    const st = bestSlotStatus(slot).state;
+    return `<button type="button" class="pr-chip ${st}" data-open-course="${esc(slotCodes(slot)[0])}" title="${esc(((App.union && App.union.get(slotCodes(slot)[0])) || {}).title || '')}">${esc(slotLabel(slot))}</button>`;
+  };
+  const cell = (r, kind) => {
+    const gs = r.groups.filter((g) => g.kind === kind);
+    if (!gs.length) return '<span class="gr-muted">–</span>';
+    return gs.map((g) => {
+      const list = g.courses || [];
+      const need = [creditText(g.credits ?? null, g.ects), g.minCourses ? `${g.minCourses} courses` : ''].filter(Boolean).join(', ');
+      return `<div class="pr-cell">${gs.length > 1 ? `<small>${esc(g.name)}</small>` : ''}<b>${esc(need || `${list.length} courses`)}</b>
+        ${list.length ? `<details data-pr="${esc(`${r.code}:${g.name}`)}"${(App.prOpen || new Set(codes.length === 1 && kind === 'required' ? [`${r.code}:${g.name}`] : [])).has(`${r.code}:${g.name}`) ? ' open' : ''}><summary>${list.length} on the list</summary>
+          ${g.note ? `<p class="cat-sub">${esc(g.note)}</p>` : ''}<div class="pr-chips">${list.slice(0, 120).map(chip).join('')}${list.length > 120 ? `<button type="button" class="link-btn" data-pr-courses="${esc(r.code)}">all ${list.length} in Courses</button>` : ''}</div></details>` : ['engineering', 'basicscience'].includes(kind) ? '<button type="button" class="link-btn" data-view="courses" data-cat-group="science">Courses that count</button>' : g.note ? `<p class="cat-sub">${esc(g.note)}</p>` : ''}</div>`;
+    }).join('');
+  };
+  let shared = '';
+  if (ready.length > 1) {
+    const lists = ready.map((c) => {
+      const of = (kinds) => new Set(c.r.groups.filter((g) => kinds.includes(g.kind)).flatMap((g) => flatCourseCodes(g.courses)));
+      return { name: programTitle(c.r), req: of(['required']), elect: of(['core', 'area']), uni: of(['university']) };
+    });
+    const inAll = [...lists[0].req].filter((c) => lists.every((l) => l.req.has(c)));
+    const lines = [[lists.length === 2 ? 'Required in both' : 'Required in all three', inAll]];
+    lists.forEach((a) => lists.forEach((b) => { if (a !== b) lines.push([`Required in ${a.name}, an elective in ${b.name}`, [...a.req].filter((c) => b.elect.has(c) && !b.req.has(c))]); }));
+    if (lists.length === 2) lines.push(['An elective in both', [...lists[0].elect].filter((c) => lists[1].elect.has(c) && !lists[0].req.has(c) && !lists[1].req.has(c))]);
+    const uni = [...lists[0].uni].filter((c) => lists.every((l) => l.uni.has(c)));
+    shared = `<section class="card tool-card"><h3 class="look-h">What they share</h3>
+      ${uni.length ? `<p class="cat-sub">The ${uni.length} university courses are common to all of them.</p>` : ''}
+      ${lines.filter(([, l]) => l.length).map(([t, l]) => `<div class="pr-share"><b>${esc(t)}</b> <span class="gr-muted">${l.length}</span><div class="pr-chips">${l.sort((a, b) => naturalKey(a).localeCompare(naturalKey(b))).map(chip).join('')}</div></div>`).join('') || '<p class="empty-note">No required or elective course appears in more than one of these lists.</p>'}
+      <p class="cat-sub">A course on two lists isn't always allowed to count twice; the double major and minor rules decide that.</p></section>`;
+  }
+  host.innerHTML = `${pageHead('Programmes', 'What a major or minor asks for, with up to three side by side. Filled chips are courses you have taken or planned.')}
+    ${cols.length < 3 ? `<button type="button" class="btn small pr-add" data-pr-add>${icon('plus')} Compare with another</button>` : ''}
+    <div class="pr-scroll"><table class="pr-table" style="--cols:${cols.length}">
+      <thead><tr><th></th>${cols.map((c, i) => `<th><div class="pr-pick"><select class="select" data-pr-pick="${i}" aria-label="Programme ${i + 1}">${options(c.code)}</select>
+        ${cols.length > 1 ? `<button type="button" class="sem-x" data-pr-drop="${i}" aria-label="Remove this column">✕</button>` : ''}</div></th>`).join('')}
+</tr></thead>
+      <tbody><tr><th>To graduate</th>${cols.map((c) => `<td>${c.r ? `<b class="pr-total">${esc(creditText(c.r.totalCredits ?? null, c.r.totalEcts) || '–')}</b><small class="gr-muted">${c.r.entry && c.r.entry !== 'any' ? `entering ${esc(termLabel(c.r.entry))}` : ''}</small>` : c.r === null ? 'Loading…' : 'Not available'}</td>`).join('')}</tr>
+      ${KINDS.map(([k, label]) => `<tr><th>${label}</th>${cols.map((c) => `<td>${c.r ? cell(c.r, k) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${shared}
+    <p class="cat-sub">From the university's degree pages. Check them before you decide anything: ${ready.filter((c) => c.r.source).map((c) => `<a href="${esc(c.r.source)}" target="_blank" rel="noopener">${esc(programTitle(c.r))}</a>`).join(', ')}.</p>`;
+}
+
+/* Wallpaper: the week drawn for a phone, tablet or desktop background. Kept in store.prefs.wall. */
+
+const WALL_SIZES = [['iphone', 'iPhone', 390, 844, 3], ['iphonemax', 'iPhone Plus / Max', 430, 932, 3], ['android', 'Android', 360, 800, 3], ['tablet', 'Tablet', 820, 1180, 2], ['desktop', 'Desktop', 960, 540, 2]];
+const WALL_BACKS = [['auto', 'Like the site'], ['light', 'Light'], ['dark', 'Dark'], ['brand', 'Site colour']];
+
+function wallOptions() {
+  const w = { size: 'iphone', back: 'auto', line: 'room', clock: true, ...(store.prefs.wall || {}) };
+  const [, label, W, H, scale] = WALL_SIZES.find(([k]) => k === w.size) || WALL_SIZES[0];
+  return { ...w, label, W, H, scale };
+}
+
+function wallpaperSVG() {
+  const o = wallOptions();
+  const root = document.documentElement, was = root.getAttribute('data-theme');
+  if (o.back === 'light' || o.back === 'dark') root.setAttribute('data-theme', o.back);     // read that theme's colours, then put the page back
+  try { return timetableColumnsSVG(o); } finally { if (was === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', was); }
+}
+
+function renderWallpaper() {
+  const host = $('#wallpaper-body');
+  const o = wallOptions();
+  const svg = wallpaperSVG();
+  const pick = (key, options, value) => `<div class="seg wrap" data-wall="${key}">${options.map(([v, label]) => `<button type="button" data-value="${v}" aria-pressed="${String(v) === String(value)}">${esc(label)}</button>`).join('')}</div>`;
+  const row = (title, html) => `<div class="look-block"><h3 class="look-h">${title}</h3>${html}</div>`;
+  host.innerHTML = `${pageHead('Wallpaper', 'Your week as a background picture, in the colours of your timetable.')}
+    <div class="wall-layout"><div class="card tool-card">
+      ${row('For', pick('size', WALL_SIZES.map(([k, label]) => [k, label]), o.size))}
+      ${row('Background', pick('back', WALL_BACKS, o.back))}
+      ${row('Under the course code', pick('line', [['room', 'Room'], ['time', 'Time'], ['none', 'Nothing']], o.line))}
+      ${o.size === 'desktop' ? '' : row('Space for the lock screen clock', pick('clock', [['true', 'Leave it'], ['false', 'Fill the screen']], o.clock))}
+      <div class="set-actions"><button type="button" class="btn primary" id="wall-save"${svg ? '' : ' disabled'}>Save picture</button>
+        <button type="button" class="btn" id="wall-look">${icon('palette')} Class colours</button></div>
+      <p class="cat-sub">${o.W * o.scale} × ${o.H * o.scale} pixels. On a phone, save it, then set it from your photos.</p></div>
+    <div class="wall-prev ${o.size}">${svg || '<div class="wall-none"><p>Add courses to your timetable first.</p><button type="button" class="btn primary" data-view="timetable">Open the timetable</button></div>'}</div></div>`;
+}
+
+/* Ask an AI: a plain-text prompt with the student's own term in it, to paste into any assistant. Nothing is sent from here. */
+
+const ASK_QUESTIONS = [
+  ['next', 'What should I take next term?', 'Suggest which courses I should take next term. Respect the prerequisites and the requirements I still have to fill, keep the workload balanced, and explain each pick in one line.'],
+  ['week', 'How do I make this week easier?', 'Look at my weekly timetable and point out the hard parts: long days, gaps, back-to-back classes in different buildings. Then suggest a study routine that fits around it.'],
+  ['minor', 'Which minor suits me?', 'Based on the courses I have taken and planned, which minors or double majors at Sabancı University are closest to what I already have, and why?'],
+  ['finals', 'Help me plan for finals', 'Make me a study plan for my finals, starting from today, that spreads the work by exam date and credits.'],
+];
+
+function askText() {
+  const a = { q: 'next', table: true, plan: true, needs: true, grades: false, ...(store.prefs.ask || {}) };
+  const out = [`I'm a student at Sabancı University in Istanbul. ${(ASK_QUESTIONS.find(([k]) => k === a.q) || ASK_QUESTIONS[0])[2]}`];
+  const major = activePrograms().map((p) => p.name).concat(minorPrograms().map((p) => `${minorLabel(p.name)} minor`));
+  if (major.length) out.push(`Programme: ${major.join(' + ')}`);
+  if (a.table && tt().order.length) {
+    const lines = tt().order.map((code) => App.idx.byCode.get(code)).filter(Boolean).map((c) => {
+      const secs = c.components.map((comp) => App.idx.byCrn.get(entry(c.code).sel[comp.type])).filter(Boolean);
+      const when = secs.map((s) => `${s.component.label || 'Class'} ${s.meetings.map((m) => `${DAYS[m.day]} ${hhmm(m.start)}-${hhmm(m.end)}${m.place ? ` ${m.place}` : ''}`).join(', ') || 'no fixed time'}`).join('; ');
+      return `- ${c.code} ${c.title} (${creditText(c.credits, ectsOf(c.code))}): ${when}`;
+    });
+    out.push(`My timetable, ${App.idx.name}:\n${lines.join('\n')}`);
+  }
+  if (a.q === 'finals') {
+    const finals = examPlan().rows || [];
+    if (finals.length) out.push(`My finals:\n${finals.map(({ exam, sec }) => `- ${sec.course.code}: ${exam.date}${exam.start === null ? '' : ` ${hhmm(exam.start)}`}`).join('\n')}`);
+  }
+  if (a.plan) {
+    const terms = planState().terms.filter((t) => t.courses.length).map((t) => `- ${termLabel(t.id)}: ${t.courses.map((c) => `${c.code}${a.grades && c.grade ? ` (${c.grade})` : ''}`).join(', ')}`);
+    if (terms.length) out.push(`My degree plan, term by term:\n${terms.join('\n')}`);
+  }
+  if (a.grades) { const g = gpaOf(allPlanned()); if (g) out.push(`CGPA: ${g.gpa.toFixed(2)} over ${g.credits} SU credits`); }
+  if (a.needs) {
+    [...activePrograms(), ...minorPrograms()].forEach((p) => {
+      const lines = requirementProgress(p).filter((x) => !x.group.untracked).map((x) => {
+        const got = x.target ? `${Math.round(x.doneCredits * 10) / 10} of ${x.target} ${x.unit === 'ECTS' ? 'ECTS' : 'SU'}` : `${x.matches.length}${x.targetCount ? ` of ${x.targetCount}` : ''} courses`;
+        return `- ${x.group.name}: ${got}${x.missing.length && x.missing.length <= 15 ? `; left: ${x.missing.join(', ')}` : ''}`;
+      });
+      out.push(`Requirements of ${p.name}, with what I have taken or planned:\n${lines.join('\n')}`);
+    });
+  }
+  out.push('Course codes are Sabancı\'s own. If you are not sure a course exists or is offered, say so and tell me to check it.');
+  return out.join('\n\n');
+}
+
+function renderAsk() {
+  const host = $('#ask-body');
+  const a = { q: 'next', table: true, plan: true, needs: true, grades: false, ...(store.prefs.ask || {}) };
+  const row = (key, label, hint) => `<label class="set-row"><span>${esc(label)}${hint ? `<small class="set-hint">${esc(hint)}</small>` : ''}</span><input type="checkbox" class="switch" role="switch" data-ask="${key}"${a[key] ? ' checked' : ''}></label>`;
+  host.innerHTML = `${pageHead('Ask an AI', 'Puts your own term into a prompt you can paste into any AI assistant. SUMods sends nothing anywhere: you copy it, you decide.')}
+    <div class="gpa-layout"><div class="card tool-card">
+      <h3 class="look-h">Question</h3>
+      <div class="ask-qs">${ASK_QUESTIONS.map(([k, label]) => `<button type="button" class="tile" data-ask-q="${k}" aria-pressed="${a.q === k}"><b>${esc(label)}</b></button>`).join('')}</div>
+      <h3 class="look-h" style="margin-top:16px">Include</h3>
+      <div class="look-rows">${row('table', 'This term\'s timetable')}${row('plan', 'Degree plan')}${row('needs', 'Requirements left')}${row('grades', 'Grades and CGPA', 'Off unless you want to share them')}</div></div>
+    <div class="card tool-card"><h3 class="look-h">The prompt</h3><textarea class="paste ask-text" id="ask-text" rows="18" aria-label="The prompt">${esc(askText())}</textarea>
+      <div class="set-actions"><button type="button" class="btn primary" id="ask-copy">${icon('copy')} Copy</button></div>
+      <p class="cat-sub">You can edit it before copying. AI assistants get course rules wrong: check what they say against Programmes and BannerWeb.</p></div></div>`;
+}
+
+/* The hub: every tool in one place. [icon, name, line, view or dialog] */
+const TOOL_GROUPS = [
+  ['Grades', [['target', 'CGPA planner', 'Try grades, repeats and targets.', 'gpa'], ['list', 'Grades', 'This term\'s marks, from each syllabus.', 'grades']]],
+  ['Degree', [['book', 'Degree plan', 'Terms in order, requirements ticked off.', 'plan'], ['scale', 'Programmes', 'What a major or minor asks for, up to three side by side.', 'programmes'], ['star', 'Courses by group', 'Electives, minors, faculty pools and topics.', 'courses']]],
+  ['Timetable', [['wand', 'Optimiser', 'The best section mix for the week you want.', '!arrange'], ['search', 'Course finder', 'Which courses still fit your week.', '!finder'], ['phone', 'Wallpaper', 'Your week as a phone, tablet or desktop background.', 'wallpaper'], ['calendar', 'Calendar file', 'Classes and finals for Google, Apple or Outlook.', '!export'], ['chat', 'Ask an AI', 'Your term as a prompt, ready to paste.', 'ask']]],
+  ['On campus', [['calendar', 'Today', 'Where to be next, and attendance.', 'today'], ['door', 'Rooms', 'Free classrooms and what\'s on in each.', 'rooms'], ['map', 'Map', 'Floor plans of the buildings.', 'map'], ['check', 'Finals', 'Every final, by day.', 'exams']]],
+  ['Reading', [['info', 'Guides', 'Registration, grades and the plan, explained.', 'guides']]],
+];
+
+function renderTools() {
+  $('#tools-body').innerHTML = pageHead('Tools', 'Everything SUMods can do, in one place.') + TOOL_GROUPS.map(([title, items]) => `<h3 class="tool-h">${esc(title)}</h3>
+    <div class="tool-grid">${items.filter((x) => x[3] !== 'map' || SHOW_MAP).map(([ic, name, line, to]) => `<button type="button" class="tool-tile" ${to[0] === '!' ? `data-tool-open="${to.slice(1)}"` : `data-view="${to}"${to === 'courses' ? ' data-cat-group="programme"' : ''}`}>
+      <span class="home-ic">${icon(ic)}</span><span><b>${esc(name)}</b><small>${esc(line)}</small></span></button>`).join('')}</div>`).join('');
+}
+
+function bindTools() {
+  $('#tools-body').addEventListener('click', (e) => {
+    const open = e.target.closest('[data-tool-open]');
+    if (!open) return;
+    const what = open.dataset.toolOpen;
+    if (what !== 'finder' && !planBlocks().length) { toast('Add courses to your timetable first'); return; }
+    if (what === 'arrange') openOptimiser();
+    if (what === 'finder') openFinder();
+    if (what === 'export') openExportDialog();
+  });
+  // CGPA planner
+  $('#gpa-body').addEventListener('input', (e) => {
+    if (!e.target.dataset.gpa) return;
+    const g = gpaState();
+    if (e.target.value === '') delete g[e.target.dataset.gpa]; else g[e.target.dataset.gpa] = e.target.value;
+    save();
+    $('#gpa-out').innerHTML = gpaOutHTML();
+  });
+  $('#gpa-body').addEventListener('change', (e) => {
+    const { gpaTerm, gpaRepeat } = e.target.dataset;
+    const key = gpaTerm || gpaRepeat;
+    if (!key) return;
+    const map = gpaState()[gpaTerm ? 'term' : 'repeat'];
+    if (e.target.value) map[key] = e.target.value; else delete map[key];
+    save();
+    const left = $('#gpa-body [data-gpa="left"]');
+    if (gpaNumbers().need) left.placeholder = gpaNumbers().left;
+    $('#gpa-out').innerHTML = gpaOutHTML();
+  });
+  // programmes
+  const setCompare = (codes) => { store.prefs.compare = codes; App.prOpen = null; save(); renderProgrammes(); };
+  $('#programmes-body').addEventListener('change', (e) => {
+    if (e.target.dataset.prPick === undefined) return;
+    const codes = compareCodes();
+    codes[Number(e.target.dataset.prPick)] = e.target.value;
+    setCompare(codes);
+  });
+  $('#programmes-body').addEventListener('click', (e) => {
+    const drop = e.target.closest('[data-pr-drop]'), all = e.target.closest('[data-pr-courses]');
+    if (drop) setCompare(compareCodes().filter((_, i) => i !== Number(drop.dataset.prDrop)));
+    if (e.target.closest('[data-pr-add]')) {
+      const codes = compareCodes();
+      const next = majorPrograms().concat(minorList()).find((p) => !codes.includes(p.code));
+      if (next) setCompare([...codes, next.code]);
+    }
+    if (all) { App.catGroup = isMinor(all.dataset.prCourses) ? 'minors' : 'programme'; App.catProgram = baseCode(all.dataset.prCourses); App.catSub = ''; setView('courses'); window.scrollTo(0, 0); }
+  });
+  $('#programmes-body').addEventListener('toggle', (e) => {                  // remember open lists: background loads redraw the page
+    if (!e.target.dataset || !e.target.dataset.pr) return;
+    App.prOpen = new Set($$('#programmes-body details[open]').map((d) => d.dataset.pr));
+  }, true);
+  // wallpaper
+  $('#wallpaper-body').addEventListener('click', (e) => {
+    const o = e.target.closest('[data-wall] [data-value]');
+    if (o) {
+      const key = o.closest('[data-wall]').dataset.wall, { value } = o.dataset;
+      store.prefs.wall = { ...(store.prefs.wall || {}), [key]: key === 'clock' ? value === 'true' : value };
+      save(); renderWallpaper();
+      $(`[data-wall="${key}"] [data-value="${value}"]`).focus({ preventScroll: true });
+    }
+    if (e.target.closest('#wall-look')) openLook('look');
+    if (e.target.closest('#wall-save')) { const w = wallOptions(); savePicture(wallpaperSVG(), `sumods-${store.term}-${w.size}`, w.scale); }
+  });
+  // ask an AI
+  const setAsk = (patch, sel) => { store.prefs.ask = { ...(store.prefs.ask || {}), ...patch }; save(); renderAsk(); $(sel).focus({ preventScroll: true }); };
+  $('#ask-body').addEventListener('click', async (e) => {
+    const q = e.target.closest('[data-ask-q]');
+    if (q) setAsk({ q: q.dataset.askQ }, `[data-ask-q="${q.dataset.askQ}"]`);
+    if (e.target.closest('#ask-copy')) toast(await copyText($('#ask-text').value) ? 'Prompt copied' : 'Could not copy: select the text and copy it yourself');
+  });
+  $('#ask-body').addEventListener('change', (e) => { const { ask } = e.target.dataset; if (ask) setAsk({ [ask]: e.target.checked }, `[data-ask="${ask}"]`); });
+}
+
 /* --------------------------------------------------------------------- guides */
 /* content/guides/*.md, turned into data/guides.json by build_guides.py (and into static pages at /guides/). */
 
@@ -5762,6 +6273,8 @@ const HOME_FEATURES = [
   ['today', 'calendar', 'Today', 'Where to be next, with the academic calendar\'s holidays and make-up days — and attendance, one tap a class.'],
   ['plan', 'book', 'Degree plan', 'Your terms in order, credits and requirements ticked off, and what the next course opens up.'],
   ['grades', 'list', 'Grades', 'Each course\'s grading table from its syllabus: type your marks, see your average and what the final needs.'],
+  ['courses', 'star', 'Courses by group', 'University courses, your programme\'s electives, every minor and topics from AI to film — with the ones you star kept aside.'],
+  ['gpa', 'target', 'CGPA planner', 'Try grades for this term, see where your average lands and what it takes to reach a target.'],
   ['rooms', 'door', 'Rooms', 'Which classrooms are free right now, and what\'s on in any room this week.'],
 ];
 
@@ -5915,35 +6428,97 @@ function renderHome() {
   startTour();
 }
 
-/** Open or close the Tools menu: under the Tools button on wide screens, a sheet above the tab bar on phones. */
-function toolsMenu(open, from, { focus = true } = {}) {
-  const pop = $('#tools-pop');
+/* The site's sections. Each tab opens its section's first page; the others are sub-tabs under the bar (and in the
+   menu a mouse gets by hovering). [view, label, icon, menu line] */
+const SHOW_MAP = ['', 'localhost', '127.0.0.1'].includes(location.hostname);     // the floor maps aren't released yet: local copies only
+const SECTIONS = [
+  { id: 'term', label: 'This term', subs: [['today', 'Today', 'calendar', 'Where to be next, day by day'], ['grades', 'Grades', 'list', 'Marks and attendance'], ['exams', 'Finals', 'check', 'Every final, by day']] },
+  { id: 'courses', label: 'Courses', subs: [] },
+  { id: 'degree', label: 'Degree', subs: [['plan', 'Degree plan', 'book', 'Your terms and requirements'], ['gpa', 'CGPA planner', 'target', 'What you need for a target'], ['programmes', 'Programmes', 'scale', 'Requirements, side by side']] },
+  { id: 'campus', label: 'Campus', subs: [['rooms', 'Rooms', 'door', 'Free classrooms and room weeks']].concat(SHOW_MAP ? [['map', 'Map', 'map', 'Floor plans of the buildings']] : []) },
+  { id: 'tools', label: 'Tools', subs: [['tools', 'All tools', 'tools', 'Everything SUMods can do'], ['wallpaper', 'Wallpaper', 'phone', 'Your week as a phone background'], ['ask', 'Ask an AI', 'chat', 'Your term as a ready-made prompt'], ['guides', 'Guides', 'info', 'How registration and grades work']] },
+];
+const sectionOf = (view) => (view === 'courses' ? 'courses' : (SECTIONS.find((s) => s.subs.some(([v]) => v === view)) || { id: view }).id);
+
+function catCount(key) {
+  if (!App.idx) return '';
+  return { all: App.idx.courses.length, minors: minorList().length || '', topics: TOPICS.length, favs: (store.favs || []).length || '' }[key] ?? '';
+}
+
+function menuItems(id) {
+  if (id === 'courses') {
+    return CAT_GROUPS.map(([key, label, line]) => `<button type="button" role="menuitem" data-view="courses" data-cat-group="${key}" aria-selected="${store.view === 'courses' && (App.catGroup || 'all') === key}">
+      <span><b>${esc(label)}${catCount(key) ? ` <i>${catCount(key)}</i>` : ''}</b><small>${esc(line)}</small></span></button>`).join('');
+  }
+  const item = ([view, label, ic, line]) => `<button type="button" role="menuitem" data-view="${view}" aria-selected="${store.view === view}"><span class="tp-ic">${icon(ic)}</span><span><b>${esc(label)}</b><small>${esc(line)}</small></span></button>`;
+  if (id === 'more') {                                                            // the phone's More: whatever the bar itself doesn't open
+    const onBar = $$('.tabbar [data-view]').map((b) => b.dataset.view);
+    return SECTIONS.flatMap((s) => s.subs).filter(([v]) => !onBar.includes(v)).map(item).join('');
+  }
+  return SECTIONS.find((s) => s.id === id).subs.map(item).join('');
+}
+
+/** Open or close a section's menu: under its tab on wide screens, a sheet above the tab bar on phones. */
+function navMenu(from, { focus = false } = {}) {
+  const pop = $('#nav-pop');
   if (!pop) return;
-  pop.hidden = !open;
-  $$('[data-tools]').forEach((b) => b.setAttribute('aria-expanded', String(open && b === from)));
-  if (open && from && from.id === 'tools-btn') {
-    const r = from.getBoundingClientRect();
-    pop.style.top = `${r.bottom + 6}px`; pop.style.left = `${Math.max(8, r.left)}px`;
-    pop.classList.remove('sheet');
-  } else if (open) { pop.style.top = ''; pop.style.left = ''; pop.classList.add('sheet'); }
-  if (open && focus) (pop.querySelector('[aria-selected="true"]') || pop.querySelector('button')).focus();
-  if (!open) App.toolsHover = false;
+  $$('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(b === from)));
+  pop.hidden = !from;
+  if (!from) return;
+  const sheet = !!from.closest('.tabbar');
+  pop.classList.toggle('sheet', sheet);
+  pop.classList.toggle('wide', from.dataset.menu === 'courses');
+  pop.innerHTML = menuItems(from.dataset.menu);
+  pop.dataset.for = from.dataset.menu;
+  const r = from.getBoundingClientRect();
+  pop.style.top = sheet ? '' : `${r.bottom + 6}px`;
+  pop.style.left = sheet ? '' : `${Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8))}px`;
+  if (focus) (pop.querySelector('[aria-selected="true"]') || pop.querySelector('button')).focus();
+}
+
+/** The strip of sub-tabs at the top of a section's pages. */
+function renderSubnav() {
+  const host = $('#subnav');
+  const id = sectionOf(store.view);
+  const section = SECTIONS.find((s) => s.id === id);
+  const subs = id === 'courses' ? CAT_GROUPS.map(([key, label]) => ['courses', label, key]) : section ? section.subs : [];
+  host.hidden = subs.length < 2;
+  if (host.hidden) { host.innerHTML = ''; return; }
+  const on = (view, key) => store.view === view && (id !== 'courses' || (App.catGroup || 'all') === key);
+  host.innerHTML = subs.map(([view, label, key]) => `<button type="button" data-view="${view}"${id === 'courses' ? ` data-cat-group="${key}"` : ''}${on(view, key) ? ' aria-current="page"' : ''}>${esc(label)}${id === 'courses' && key === 'favs' && catCount(key) ? ` <small>${catCount(key)}</small>` : ''}</button>`).join('');
+  const cur = host.querySelector('[aria-current]');
+  if (cur && host.scrollWidth > host.clientWidth) host.scrollLeft = cur.offsetLeft - (host.clientWidth - cur.offsetWidth) / 2;
 }
 
 function setView(view) {
+  if (!$(`#view-${view}`) || (view === 'map' && !SHOW_MAP)) view = 'timetable';
   store.view = view;
   save();
   if (view === 'plan') ensureUnion().then(() => { if (store.view === 'plan') renderPlanner(); });
   $$('.view').forEach((v) => { v.hidden = v.id !== `view-${view}`; });
   document.body.classList.toggle('on-home', view === 'home');
-  $$('[data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
-  // the Tools menu (top bar) / More (phone bar) read as selected while one of their views is open
-  const inTools = $$('#tools-pop [data-view]').some((b) => b.dataset.view === view);
-  $$('[data-tools]').forEach((b) => b.classList.toggle('on', inTools));
-  toolsMenu(false);
+  const id = sectionOf(view);
+  // the tab bar's own page reads as selected; a page behind More lights up More
+  $$('.tabs [data-view]').forEach((b) => b.setAttribute('aria-selected', String(sectionOf(b.dataset.view) === id)));
+  const bar = $$('.tabbar [data-view]');
+  const exact = bar.find((b) => b.dataset.view === view) || (id !== 'term' && bar.find((b) => sectionOf(b.dataset.view) === id));
+  bar.forEach((b) => b.setAttribute('aria-selected', String(b === exact)));
+  $('#more-btn').classList.toggle('on', !exact);
+  navMenu(null);
+  renderSubnav();
   if (view !== 'guides' && location.hash.startsWith('#guide/')) history.replaceState(null, '', location.pathname + location.search);
   if (view !== 'map' && location.hash.startsWith('#map/')) history.replaceState(null, '', location.pathname + location.search);
   render();
+}
+
+/** Anything with data-view goes to that page; data-cat-group also picks the group on Courses. */
+function goTo(btn) {
+  const { view, catGroup } = btn.dataset;
+  if (catGroup) { App.catGroup = catGroup; App.catSub = ''; App.catMinor = null; App.catalogLimit = 80; App.catOff = false; }
+  const dlg = btn.closest('dialog');
+  if (dlg) dlg.close();
+  if (view === 'guides') openGuide(null); else setView(view);
+  window.scrollTo(0, 0);
 }
 
 function validateSelections() {
@@ -6094,6 +6669,11 @@ function render() {
   if (store.view === 'courses') renderCatalog();
   if (store.view === 'rooms') renderRooms();
   if (store.view === 'map') renderMap();
+  if (store.view === 'gpa') renderGpa();
+  if (store.view === 'programmes') renderProgrammes();
+  if (store.view === 'tools') renderTools();
+  if (store.view === 'wallpaper') renderWallpaper();
+  if (store.view === 'ask') renderAsk();
   // a background data load mustn't wipe a box you're typing in
   if (store.view === 'grades' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#grades-body .gr-in, #grades-body textarea'))) renderGrades();
 }
@@ -6191,31 +6771,46 @@ function shareLink() {
 /* ------------------------------------------------------------------ events */
 
 function bindEvents() {
-  $$('[data-view]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.view === 'guides') openGuide(null); else setView(b.dataset.view); }));
-  $$('[data-tools]').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (App.toolsHover) { App.toolsHover = false; return; }   // opened by hovering: a click keeps it open
-    toolsMenu($('#tools-pop').hidden, b);
-  }));
-  // with a mouse, Tools opens on hover and closes a moment after the pointer leaves it and the menu
+  document.addEventListener('click', (e) => {
+    const menu = e.target.closest('.tabbar [data-menu]');
+    if (menu) { navMenu($('#nav-pop').hidden ? menu : null); return; }
+    const go = e.target.closest('[data-view]');
+    if (go) { goTo(go); return; }
+    const course = e.target.closest('[data-open-course]');
+    if (course) { openCourseDialog(course.dataset.openCourse); return; }
+    const program = e.target.closest('[data-see-program]');
+    if (program) { store.prefs.compare = [program.dataset.seeProgram]; setView('programmes'); window.scrollTo(0, 0); return; }
+    if (!e.target.closest('#nav-pop')) navMenu(null);
+  });
+  // a mouse gets a section's menu by hovering its tab, a keyboard with the down arrow
   if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    let closeTimer = null;
-    const keep = () => clearTimeout(closeTimer);
-    const leave = () => { keep(); closeTimer = setTimeout(() => { if (App.toolsHover !== undefined) toolsMenu(false); }, 220); };
-    $('#tools-btn').addEventListener('mouseenter', () => {
-      keep();
-      if ($('#tools-pop').hidden) { toolsMenu(true, $('#tools-btn'), { focus: false }); App.toolsHover = true; }
+    let timer = null;
+    const later = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+    $$('.tabs button').forEach((b) => {
+      b.addEventListener('mouseenter', () => later(() => navMenu(b.dataset.menu && SECTIONS.some((x) => x.id === b.dataset.menu && (x.subs.length > 1 || x.id === 'courses')) ? b : null), $('#nav-pop').hidden ? 90 : 0));
+      b.addEventListener('mouseleave', () => later(() => navMenu(null), 220));
+      b.addEventListener('click', () => clearTimeout(timer));      // a menu still on its way mustn't land on the page you just opened
     });
-    $('#tools-btn').addEventListener('mouseleave', leave);
-    $('#tools-pop').addEventListener('mouseenter', keep);
-    $('#tools-pop').addEventListener('mouseleave', () => { if (!$('#tools-pop').classList.contains('sheet')) leave(); });
+    $('#nav-pop').addEventListener('mouseenter', () => clearTimeout(timer));
+    $('#nav-pop').addEventListener('mouseleave', () => { if (!$('#nav-pop').classList.contains('sheet')) later(() => navMenu(null), 220); });
   }
-  document.addEventListener('click', (e) => { if (!$('#tools-pop').hidden && !e.target.closest('#tools-pop')) toolsMenu(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#tools-pop').hidden) { toolsMenu(false); $('#tools-btn').focus(); } });
-  window.addEventListener('resize', () => toolsMenu(false));
+  document.addEventListener('keydown', (e) => {
+    const tab = e.target.closest && e.target.closest('.tabs [data-menu]');
+    if (tab && e.key === 'ArrowDown') { e.preventDefault(); navMenu(tab, { focus: true }); return; }
+    const pop = $('#nav-pop');
+    if (pop.hidden) return;
+    if (e.key === 'Escape') { const from = $$('[data-menu]').find((b) => b.getAttribute('aria-expanded') === 'true'); navMenu(null); if (from) from.focus(); }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.closest('#nav-pop')) {
+      e.preventDefault();
+      const items = [...pop.querySelectorAll('button')], at = items.indexOf(document.activeElement);
+      items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+    }
+  });
+  window.addEventListener('resize', () => navMenu(null));
 
   $('#term-select').addEventListener('change', (e) => setTerm(e.target.value));
 
+  bindTools();
   try { bindSettings(); } catch (err) { console.error('settings', err); }
   $('#theme-btn').addEventListener('click', () => {
     const order = ['auto', 'light', 'dark'];
@@ -6569,8 +7164,35 @@ function bindEvents() {
     $$('#cat-level button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     renderCatalog();
   }));
+  ['#cat-nopre', '#cat-nottaken'].forEach((x) => $(x).addEventListener('change', () => { App.catalogLimit = 80; renderCatalog(); }));
+  $('#cat-finder').addEventListener('click', openFinder);
+  $('#cat-head').addEventListener('click', (e) => {
+    const sub = e.target.closest('[data-cat-sub]');
+    if (!sub) return;
+    App.catSub = sub.dataset.catSub; App.catalogLimit = 80; App.catOff = false;
+    renderCatalog();
+    $(`#cat-head [data-cat-sub="${sub.dataset.catSub}"]`).focus({ preventScroll: true });
+  });
+  $('#cat-head').addEventListener('change', (e) => {
+    if (e.target.id === 'cat-program') App.catProgram = e.target.value;
+    if (e.target.id === 'cat-minor') App.catMinor = e.target.value || null;
+    App.catSub = ''; App.catalogLimit = 80; App.catOff = false;
+    renderCatalog();
+  });
+  document.addEventListener('click', (e) => {
+    const fav = e.target.closest('[data-fav]');
+    if (!fav) return;
+    toggleFav(fav.dataset.fav);
+    if (store.view === 'courses' && App.catGroup === 'favs') renderCatalog();
+    $$(`[data-fav="${fav.dataset.fav}"]`).forEach((b) => { b.outerHTML = favBtn(fav.dataset.fav); });
+    renderSubnav();
+  });
   $('#catalog').addEventListener('click', (e) => {
+    if (e.target.closest('[data-fav]')) return;
+    const minorCard = e.target.closest('[data-cat-minor]');
+    if (minorCard) { App.catMinor = minorCard.dataset.catMinor; App.catSub = ''; renderCatalog(); window.scrollTo(0, 0); return; }
     if (e.target.id === 'cat-more') { App.catalogLimit += 200; renderCatalog(); return; }
+    if (e.target.id === 'cat-off') { App.catOff = !App.catOff; renderCatalog(); return; }
     const link = e.target.closest('.req, .pg-node');
     if (link && link.dataset.course) {   // a prerequisite / "opens up" chip inside an expanded course
       const target = link.dataset.course;
@@ -6580,7 +7202,7 @@ function bindEvents() {
     }
     const item = e.target.closest('.cat-item');
     if (!item) return;
-    if (!e.target.closest('.cat-head')) return;   // only the title row opens/closes; clicks inside the details leave it open
+    if (!e.target.closest('.cat-head, [data-act="add"]')) return;   // only the title row opens/closes; clicks inside the details leave it open
     const code = item.dataset.code;
     if (e.target.closest('[data-act="add"]')) {
       if (entry(code)) removeCourse(code); else addCourse(code);
