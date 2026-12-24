@@ -83,4 +83,3 @@ jobs:
             **/node_modules/**
             **/dist/**
             **/tools/**
-            **/data/maps.json

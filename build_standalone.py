@@ -52,10 +52,6 @@ def main():
             guide["html"] = re.sub(r'src="img/guides/([\w.-]+)"', inline_img, guide["html"])
         return g
 
-    def maps_bundle():
-        """Floor maps: plain vector outlines, so they travel in the bundle as they are."""
-        p = ROOT / "data" / "maps.json"
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
     bundle = {
         "programIndex": program_index,
         "programFiles": program_files,
@@ -69,7 +65,6 @@ def main():
         "catalog": json.loads(catalog_path.read_text(encoding="utf-8")) if catalog_path.exists() else None,
         "bookings": json.loads((ROOT / "data" / "bookings.json").read_text(encoding="utf-8"))
                     if (ROOT / "data" / "bookings.json").exists() else None,
-        "maps": maps_bundle(),
         "guides": guides_bundle(),
         "programs": json.loads(programs_path.read_text(encoding="utf-8")).get("programs", [])
         if programs_path.exists() else [],

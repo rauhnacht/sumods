@@ -1767,7 +1767,6 @@ function icon(name) {
     chat: '<path d="M2 3.5h12v7.5H7.5L4.5 13.5V11H2z"/>',
     scale: '<path d="M8 2.5v11M5 13.5h6M3 4.5h10M3 4.5L1.3 9h3.4zM13 4.5L11.3 9h3.4z"/>',
     target: '<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/>',
-    map: '<path d="M1.5 4l4.3-1.5 4.4 1.5 4.3-1.5v9.5l-4.3 1.5-4.4-1.5L1.5 13.5zM5.8 2.5V12M10.2 4v9.5"/>',
     edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
   };
   return `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"
@@ -3535,7 +3534,6 @@ function buildingOf(place) {
 
 function renderRooms() {
   if (App.bookings === undefined) loadBookings().then(() => { if (store.view === 'rooms') renderRooms(); });
-  if (App.maps === undefined) loadMaps().then(() => { if (store.view === 'rooms' && App.room) renderRooms(); });
   const filter = fold($('#room-search').value.trim());
   const rooms = roomList().filter((r) => !filter || fold(r).includes(filter));
   const byBuilding = new Map();
@@ -3565,9 +3563,8 @@ function renderRooms() {
   const info = App.bookings && App.bookings.rooms ? App.bookings.rooms[App.room] : null;
   const facts = info ? [info.desc, info.cap ? `${info.cap} seats` : ''].filter(Boolean).join(' · ') : '';
   const weekLabel = (w) => { const end = addDaysISO(w, 6); return `${dayLabel(w, false)} – ${dayLabel(end, false)}`; };
-  const onMap = mapFind(App.room);
   wrap.innerHTML = `<h3 class="building">${esc(App.room)} — ${meetings.length} class${meetings.length === 1 ? '' : 'es'} a week${events.length ? `, ${events.length} other booking${events.length === 1 ? '' : 's'}` : ''}</h3>
-    ${facts || onMap ? `<p class="cat-sub">${esc(facts)}${onMap ? `${facts ? ' · ' : ''}<button type="button" class="link-btn" data-map-show="${esc(App.room)}">${esc(onMap.f.name)} — show on the map</button>` : ''}</p>` : ''}
+    ${facts ? `<p class="cat-sub">${esc(facts)}</p>` : ''}
     ${weeks.length ? `<div class="room-weeks seg" role="group" aria-label="Week">${weeks.map((w, k) => `<button type="button" class="chip-btn" data-room-week="${w}" aria-pressed="${w === App.roomWeek}">${k === 0 ? 'This week' : k === 1 ? 'Next week' : esc(weekLabel(w))}</button>`).join('')}</div>` : ''}
     <div class="card grid-card" id="room-grid"></div>
     ${events.length ? `<div class="card room-bookings"><h4>Other bookings · ${esc(weekLabel(App.roomWeek))}</h4>
@@ -3576,174 +3573,6 @@ function renderRooms() {
       <p class="gr-muted small-note">From the university's room booking system, updated ${esc(dayLabel(App.bookings.updated.slice(0, 10)))}. Some Turkish letters come through as “·” there.</p></div>`
       : App.bookings ? '<p class="gr-muted small-note">No other bookings on this room that week.</p>' : ''}`;
   renderGrid($('#room-grid'), blocks, { orientation: orientation(), nowLine: App.roomWeek === weeks[0] });
-}
-
-/* --------------------------------------------------------------- floor maps */
-
-/* Floor maps (tools/floorplans.py → data/maps.json): redrawn as clean vectors from the evacuation plans on
-   the walls — the building's outline, its courtyard and every room as a shape the page can light up. Rooms are named as in the
-   schedule without the building ("G032" in FENS is "FENS G032"). */
-async function loadMaps() {
-  if (!SHOW_MAP) return (App.maps = null);
-  if (App.maps !== undefined) return App.maps;
-  if (window.SUMODS_DATA) return (App.maps = window.SUMODS_DATA.maps || null);
-  App.maps = await fetchJSON('data/maps.json').catch(() => null);
-  return App.maps;
-}
-
-const mapKey = (s) => String(s || '').toUpperCase().replace(/\s+/g, '');
-
-/** Where a room is on the maps: { b, f, name } for "FENS G032" (or "fens g032", "G032"), else null. */
-function mapFind(room) {
-  if (!SHOW_MAP) return null;
-  if (!App.maps) return null;
-  const k = mapKey(room);
-  for (const b of App.maps.buildings) {
-    const bare = k.startsWith(b.id) ? k.slice(b.id.length) : k;
-    for (const f of b.floors) {
-      for (const name of bare.split('/')) if (f.rooms[name]) return { b, f, name };
-    }
-  }
-  return null;
-}
-
-/** Rooms of the maps whose name contains q, best first: exact, then starting with q, then the rest. */
-function mapSearch(q) {
-  const k = mapKey(q);
-  if (!k || !App.maps) return [];
-  const out = [];
-  for (const b of App.maps.buildings) {
-    const bare = k.startsWith(b.id) ? k.slice(b.id.length) : k;
-    if (!bare) continue;
-    for (const f of b.floors) {
-      for (const name of Object.keys(f.rooms)) {
-        const i = name.indexOf(bare);
-        if (i >= 0) out.push({ b, f, name, rank: name === bare ? 0 : i === 0 ? 1 : 2 });
-      }
-    }
-  }
-  return out.sort((x, y) => x.rank - y.rank || naturalKey(x.name).localeCompare(naturalKey(y.name)));
-}
-
-/** What a room has on today: classes from the schedule and other bookings, in order. */
-function roomToday(room) {
-  const now = istanbulNow();
-  const items = (roomIndex().get(room) || []).filter(({ m }) => m.day === now.day)
-    .map(({ sec, m }) => ({ start: m.start, end: m.end, title: `${sec.component.code}${sec.group && sec.group !== '0' ? ` ${sec.group}` : ''}`, kind: sec.component.type || 'class' }));
-  const monday = addDaysISO(istanbulToday(), -now.day);
-  roomEvents(room, monday).filter((ev) => ev.day === now.day)
-    .forEach((ev) => items.push({ start: ev.start, end: ev.end, title: ev.title, by: ev.by, kind: 'booking' }));
-  return items.sort((a, b) => a.start - b.start);
-}
-
-/** A lab by the map (tools/floorplans config) or by the room booking system's category. */
-function roomIsLab(room, r) {
-  const info = App.bookings && App.bookings.rooms ? App.bookings.rooms[room] : null;
-  return (r && r.k === 'lab') || (info && info.cat === 'Laboratory');
-}
-
-/** 'busy' while something is on, 'free' for a room that's used for teaching or booked but empty now, '' otherwise. */
-function roomState(room) {
-  const known = roomIndex().has(room) || (App.bookings && App.bookings.rooms && App.bookings.rooms[room]);
-  if (!known) return '';
-  const min = istanbulNow().min;
-  return roomToday(room).some((it) => it.start <= min && min < it.end) ? 'busy' : 'free';
-}
-
-function renderMap() {
-  const host = $('#map-body');
-  if (!host) return;
-  if (App.maps === undefined || App.bookings === undefined) {
-    Promise.all([loadMaps(), loadBookings()]).then(() => { if (store.view === 'map') renderMap(); });
-    host.innerHTML = '<p class="cat-sub">Loading…</p>';
-    return;
-  }
-  if (!App.maps || !App.maps.buildings.length) { host.innerHTML = '<p class="empty-note">No floor maps yet.</p>'; return; }
-  const m = App.mapAt || (App.mapAt = { b: App.maps.buildings[0].id, f: null, room: null, zoom: 1 });
-  const b = App.maps.buildings.find((x) => x.id === m.b) || App.maps.buildings[0];
-  const f = b.floors.find((x) => x.id === m.f) || b.floors.find((x) => x.id === 'G') || b.floors[0];
-  m.b = b.id; m.f = f.id;
-  const full = (name) => `${b.id} ${name}`;
-  const rooms = Object.entries(f.rooms).map(([name, r]) => {
-    const st = roomState(full(name));
-    const small = r.r < 9, lab = roomIsLab(full(name), r);
-    return `<g class="fp-room${st ? ` ${st}` : ''}${lab ? ' lab' : ''}${m.room === name ? ' on' : ''}" data-map-room="${esc(name)}" tabindex="-1">
-      <path d="${r.d}"></path>${lab ? `<path class="fp-hatch" d="${r.d}"></path>` : ''}${small && m.room !== name ? '' : `<text x="${r.c[0]}" y="${r.c[1]}" style="font-size:${Math.max(7, Math.min(13, r.r * .85)).toFixed(1)}px">${esc(name)}</text>`}</g>`;
-  }).join('');
-  const q = App.mapQ || '';
-  const hits = q ? mapSearch(q).slice(0, 10) : [];
-  host.innerHTML = `
-    <div class="map-head">
-      <div>
-        <h2>${esc(b.title)} <span class="gr-muted">${esc(b.id)}</span></h2>
-        <p class="cat-sub">Find a room floor by floor. Rooms with classes or bookings show whether they're in use right now.</p>
-      </div>
-      <div class="search-field map-search">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg>
-        <input id="map-q" type="search" autocomplete="off" placeholder="Find a room, e.g. G032" aria-label="Find a room" value="${esc(q)}">
-      </div>
-    </div>
-    ${hits.length ? `<div class="map-hits">${hits.map((h) => `<button type="button" class="room-btn" data-map-go="${esc(h.b.id)}|${esc(h.f.id)}|${esc(h.name)}" aria-pressed="${h.name === m.room && h.f.id === f.id}">${esc(h.name)} <small>${esc(h.f.name)}${roomIsLab(`${h.b.id} ${h.name}`, h.f.rooms[h.name]) ? ' · Lab' : ''}</small></button>`).join('')}</div>`
-      : q ? '<p class="gr-muted small-note">No room by that name on the maps.</p>' : ''}
-    <div class="map-bar">
-      <div class="seg" role="group" aria-label="Floor">${b.floors.map((x) => `<button type="button" class="chip-btn" data-map-floor="${esc(x.id)}" aria-pressed="${x.id === f.id}" title="${esc(x.name)}">${esc(x.id)}</button>`).join('')}</div>
-      <span class="map-floor-name">${esc(f.name)}</span>
-      <span class="map-legend"><i class="lg busy"></i>In use now <i class="lg free"></i>Free now <i class="lg"></i>Other <i class="lg lab"></i>Lab</span>
-      <span class="map-zoom"><button type="button" class="icon-btn" data-map-zoom="-1" aria-label="Zoom out">−</button><button type="button" class="icon-btn" data-map-zoom="1" aria-label="Zoom in">+</button></span>
-    </div>
-    <div class="map-wrap">
-      <div class="card fp-card"><div class="fp-scroll"><div class="fp" style="width:${m.zoom * 100}%;aspect-ratio:${f.w}/${f.h}">
-        <svg viewBox="0 0 ${f.w} ${f.h}" role="img" aria-label="${esc(`${b.id} ${f.name} plan`)}"><defs><pattern id="fp-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7"></line></pattern></defs>
-          <path class="fp-shell" d="${f.outline}"></path><path class="fp-court" d="${f.court}"></path>${rooms}<path class="fp-shell-line" d="${f.outline}"></path></svg>
-      </div></div></div>
-      <aside class="card map-side" id="map-side">${mapSide(b, f, m.room)}</aside>
-    </div>
-    <p class="gr-muted small-note">Redrawn from the evacuation plans on each floor; corridors are the shaded space between rooms. Toilets, stairs and service rooms are left out.</p>`;
-  if (m.room && App.mapScroll) {
-    App.mapScroll = false;
-    const el = host.querySelector('.fp-room.on');
-    if (el && m.zoom > 1) el.scrollIntoView({ block: 'center', inline: 'center' });
-  }
-}
-
-function mapSide(b, f, name) {
-  if (!name || !f.rooms[name]) return '<p class="empty-note">Tap a room to see what\'s on in it today.</p>';
-  const room = `${b.id} ${name}`;
-  const info = App.bookings && App.bookings.rooms ? App.bookings.rooms[room] : null;
-  const facts = info ? [info.desc, info.cap ? `${info.cap} seats` : ''].filter(Boolean).join(' · ') : '';
-  const items = roomToday(room);
-  const min = istanbulNow().min;
-  const nowIt = items.find((it) => it.start <= min && min < it.end);
-  const next = items.find((it) => it.start > min);
-  const known = roomIndex().has(room) || !!info;
-  const status = !known ? '' : nowIt ? `<p class="map-now busy">In use until ${esc(hhmm(nowIt.end))} — ${esc(nowIt.title)}</p>`
-    : next ? `<p class="map-now free">Free until ${esc(hhmm(next.start))}</p>` : '<p class="map-now free">Free for the rest of the day</p>';
-  const lab = roomIsLab(room, f.rooms[name]);
-  return `<h3>${esc(room)}${lab ? ' <span class="map-tag">Lab</span>' : ''}</h3><p class="cat-sub">${esc(f.name)}${facts ? ` · ${esc(facts)}` : ''}</p>${status}
-    ${items.length ? `<h4>Today</h4><ul class="map-today">${items.map((it) => `<li class="${it === nowIt ? 'now' : it.end <= min ? 'past' : ''}"><span class="nw">${esc(hhmm(it.start))}–${esc(hhmm(it.end))}</span> <b>${esc(it.title)}</b>${it.by ? ` <span class="gr-muted">· ${esc(it.by)}</span>` : ''}</li>`).join('')}</ul>`
-      : known ? '<p class="gr-muted">Nothing on today.</p>' : '<p class="gr-muted">No classes or bookings listed for this room.</p>'}
-    ${known ? `<button type="button" class="btn" data-map-week="${esc(room)}">See its week</button>` : ''}`;
-}
-
-async function openMapHash(h) {
-  if (!SHOW_MAP) { setView('rooms'); return; }
-  await loadMaps();
-  if (!(h.room && showOnMap(`${h.b} ${h.room}`))) {
-    if (App.maps && App.maps.buildings.some((b) => b.id === h.b)) App.mapAt = { b: h.b, f: null, room: null, zoom: 1 };
-    setView('map');
-  }
-}
-
-/** Opens the map on a room ("FENS G032"); false when the maps don't have it. */
-function showOnMap(room) {
-  const at = mapFind(room);
-  if (!at) return false;
-  App.mapAt = { ...(App.mapAt || { zoom: 1 }), b: at.b.id, f: at.f.id, room: at.name };
-  App.mapQ = '';
-  App.mapScroll = true;
-  history.replaceState(null, '', `#map/${at.b.id}/${at.name}`);
-  if (store.view !== 'map') setView('map'); else renderMap();
-  return true;
 }
 
 /* --------------------------------------------------------------- CRN dialog */
@@ -6078,13 +5907,13 @@ const TOOL_GROUPS = [
   ['Grades', [['target', 'CGPA planner', 'Try grades, repeats and targets.', 'gpa'], ['list', 'Grades', 'This term\'s marks, from each syllabus.', 'grades']]],
   ['Degree', [['book', 'Degree plan', 'Terms in order, requirements ticked off.', 'plan'], ['scale', 'Programmes', 'What a major or minor asks for, up to three side by side.', 'programmes'], ['star', 'Courses by group', 'Electives, minors, faculty pools and topics.', 'courses']]],
   ['Timetable', [['wand', 'Optimiser', 'The best section mix for the week you want.', '!arrange'], ['search', 'Course finder', 'Which courses still fit your week.', '!finder'], ['phone', 'Wallpaper', 'Your week as a phone, tablet or desktop background.', 'wallpaper'], ['calendar', 'Calendar file', 'Classes and finals for Google, Apple or Outlook.', '!export'], ['chat', 'Ask an AI', 'Your term as a prompt, ready to paste.', 'ask']]],
-  ['On campus', [['calendar', 'Today', 'Where to be next, and attendance.', 'today'], ['door', 'Rooms', 'Free classrooms and what\'s on in each.', 'rooms'], ['map', 'Map', 'Floor plans of the buildings.', 'map'], ['check', 'Finals', 'Every final, by day.', 'exams']]],
+  ['On campus', [['calendar', 'Today', 'Where to be next, and attendance.', 'today'], ['door', 'Rooms', 'Free classrooms and what\'s on in each.', 'rooms'], ['check', 'Finals', 'Every final, by day.', 'exams']]],
   ['Reading', [['info', 'Guides', 'Registration, grades and the plan, explained.', 'guides']]],
 ];
 
 function renderTools() {
   $('#tools-body').innerHTML = pageHead('Tools', 'Everything SUMods can do, in one place.') + TOOL_GROUPS.map(([title, items]) => `<h3 class="tool-h">${esc(title)}</h3>
-    <div class="tool-grid">${items.filter((x) => x[3] !== 'map' || SHOW_MAP).map(([ic, name, line, to]) => `<button type="button" class="tool-tile" ${to[0] === '!' ? `data-tool-open="${to.slice(1)}"` : `data-view="${to}"${to === 'courses' ? ' data-cat-group="programme"' : ''}`}>
+    <div class="tool-grid">${items.map(([ic, name, line, to]) => `<button type="button" class="tool-tile" ${to[0] === '!' ? `data-tool-open="${to.slice(1)}"` : `data-view="${to}"${to === 'courses' ? ' data-cat-group="programme"' : ''}`}>
       <span class="home-ic">${icon(ic)}</span><span><b>${esc(name)}</b><small>${esc(line)}</small></span></button>`).join('')}</div>`).join('');
 }
 
@@ -6430,12 +6259,11 @@ function renderHome() {
 
 /* The site's sections. Each tab opens its section's first page; the others are sub-tabs under the bar (and in the
    menu a mouse gets by hovering). [view, label, icon, menu line] */
-const SHOW_MAP = ['', 'localhost', '127.0.0.1'].includes(location.hostname);     // the floor maps aren't released yet: local copies only
 const SECTIONS = [
   { id: 'term', label: 'This term', subs: [['today', 'Today', 'calendar', 'Where to be next, day by day'], ['grades', 'Grades', 'list', 'Marks and attendance'], ['exams', 'Finals', 'check', 'Every final, by day']] },
   { id: 'courses', label: 'Courses', subs: [] },
   { id: 'degree', label: 'Degree', subs: [['plan', 'Degree plan', 'book', 'Your terms and requirements'], ['gpa', 'CGPA planner', 'target', 'What you need for a target'], ['programmes', 'Programmes', 'scale', 'Requirements, side by side']] },
-  { id: 'campus', label: 'Campus', subs: [['rooms', 'Rooms', 'door', 'Free classrooms and room weeks']].concat(SHOW_MAP ? [['map', 'Map', 'map', 'Floor plans of the buildings']] : []) },
+  { id: 'campus', label: 'Rooms', subs: [['rooms', 'Rooms', 'door', 'Free classrooms and room weeks']] },
   { id: 'tools', label: 'Tools', subs: [['tools', 'All tools', 'tools', 'Everything SUMods can do'], ['wallpaper', 'Wallpaper', 'phone', 'Your week as a phone background'], ['ask', 'Ask an AI', 'chat', 'Your term as a ready-made prompt'], ['guides', 'Guides', 'info', 'How registration and grades work']] },
 ];
 const sectionOf = (view) => (view === 'courses' ? 'courses' : (SECTIONS.find((s) => s.subs.some(([v]) => v === view)) || { id: view }).id);
@@ -6491,7 +6319,7 @@ function renderSubnav() {
 }
 
 function setView(view) {
-  if (!$(`#view-${view}`) || (view === 'map' && !SHOW_MAP)) view = 'timetable';
+  if (!$(`#view-${view}`)) view = 'timetable';
   store.view = view;
   save();
   if (view === 'plan') ensureUnion().then(() => { if (store.view === 'plan') renderPlanner(); });
@@ -6507,7 +6335,6 @@ function setView(view) {
   navMenu(null);
   renderSubnav();
   if (view !== 'guides' && location.hash.startsWith('#guide/')) history.replaceState(null, '', location.pathname + location.search);
-  if (view !== 'map' && location.hash.startsWith('#map/')) history.replaceState(null, '', location.pathname + location.search);
   render();
 }
 
@@ -6668,7 +6495,6 @@ function render() {
   if (store.view === 'timetable') renderTimetable();
   if (store.view === 'courses') renderCatalog();
   if (store.view === 'rooms') renderRooms();
-  if (store.view === 'map') renderMap();
   if (store.view === 'gpa') renderGpa();
   if (store.view === 'programmes') renderProgrammes();
   if (store.view === 'tools') renderTools();
@@ -6683,8 +6509,6 @@ function render() {
 function parseHash() {
   const share = /^#share\/(\d{6})\/([\d.]*)(?:\/e=(.*))?$/.exec(location.hash || '');
   if (share) return { kind: 'share', term: share[1], crns: share[2].split('.').filter(Boolean), events: decodeShareEvents(share[3]) };
-  const map = /^#map\/([A-Za-z]+)(?:\/([A-Za-z0-9]+))?$/.exec(location.hash || '');
-  if (map) return { kind: 'map', b: map[1].toUpperCase(), room: (map[2] || '').toUpperCase() };
   const guide = /^#guide\/([a-z0-9-]+)$/.exec(location.hash || '');
   if (guide) return { kind: 'guide', slug: guide[1] };
   const course = /^#course\/([A-Za-z]+\d+[A-Za-z]*)(?:\/(\d{6}))?$/.exec(location.hash || '');
@@ -6811,7 +6635,6 @@ function bindEvents() {
   $('#term-select').addEventListener('change', (e) => setTerm(e.target.value));
 
   bindTools();
-  if (!SHOW_MAP) $('.tabs [data-menu="campus"]').textContent = 'Rooms';      // a section of one page goes by that page's name
   try { bindSettings(); } catch (err) { console.error('settings', err); }
   $('#theme-btn').addEventListener('click', () => {
     const order = ['auto', 'light', 'dark'];
@@ -6930,7 +6753,6 @@ function bindEvents() {
   window.addEventListener('hashchange', () => {
     const h = parseHash();
     if (h && h.kind === 'guide') openGuide(h.slug);
-    if (h && h.kind === 'map') openMapHash(h);
   });
 
   // exams page
@@ -7386,41 +7208,8 @@ function bindEvents() {
   $('#room-grid-wrap').addEventListener('click', (e) => {
     const w = e.target.closest('[data-room-week]');
     if (w) { App.roomWeek = w.dataset.roomWeek; renderRooms(); }
-    const mp = e.target.closest('[data-map-show]');
-    if (mp) showOnMap(mp.dataset.mapShow);
   });
 
-  // floor maps
-  $('#map-body').addEventListener('input', (e) => {
-    if (e.target.id !== 'map-q') return;
-    App.mapQ = e.target.value;
-    const hits = mapSearch(App.mapQ);
-    if (hits[0] && hits[0].rank === 0) {
-      App.mapAt = { ...App.mapAt, b: hits[0].b.id, f: hits[0].f.id, room: hits[0].name };
-      history.replaceState(null, '', `#map/${hits[0].b.id}/${hits[0].name}`);
-    }
-    renderMap();
-    const q = $('#map-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length);
-  });
-  $('#map-body').addEventListener('keydown', (e) => {
-    if (e.target.id !== 'map-q' || e.key !== 'Enter') return;
-    const hit = mapSearch(App.mapQ)[0];
-    if (hit) { e.preventDefault(); showOnMap(`${hit.b.id} ${hit.name}`); }
-  });
-  $('#map-body').addEventListener('click', (e) => {
-    const m = App.mapAt;
-    const fl = e.target.closest('[data-map-floor]'), room = e.target.closest('[data-map-room]'), go = e.target.closest('[data-map-go]');
-    const zoom = e.target.closest('[data-map-zoom]'), week = e.target.closest('[data-map-week]');
-    if (fl) { m.f = fl.dataset.mapFloor; m.room = null; history.replaceState(null, '', `#map/${m.b}`); renderMap(); }
-    else if (room) {
-      m.room = m.room === room.dataset.mapRoom ? null : room.dataset.mapRoom;
-      history.replaceState(null, '', `#map/${m.b}${m.room ? `/${m.room}` : ''}`);
-      renderMap();
-      if (m.room && window.matchMedia('(max-width: 860px)').matches) $('#map-side').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    } else if (go) { const [b, , name] = go.dataset.mapGo.split('|'); showOnMap(`${b} ${name}`); }
-    else if (zoom) { m.zoom = Math.max(1, Math.min(3, m.zoom + Number(zoom.dataset.mapZoom) * .5)); renderMap(); }
-    else if (week) { App.room = week.dataset.mapWeek; setView('rooms'); $('#room-grid-wrap').scrollIntoView({ block: 'start' }); }
-  });
   $('#room-free').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-room]');
     if (!btn) return;
@@ -7492,7 +7281,6 @@ async function boot() {
   if (hash?.kind === 'share') startPreview(hash);
   // a first visit opens on the home page (the offline bundle goes straight to the planner)
   if (hash?.kind === 'guide') { App.guide = hash.slug; setView('guides'); return; }
-  if (hash?.kind === 'map') { openMapHash(hash); return; }
   setView(hash ? 'timetable' : App.firstVisit && !window.SUMODS_DATA ? 'home' : (store.view || 'timetable'));
   if (hash?.kind === 'course') openCourseBySlug(hash.slug);
 }

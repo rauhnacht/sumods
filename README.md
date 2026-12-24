@@ -91,14 +91,6 @@ scraper/seats.py     seat availability per CRN
   (club events, review hours, extra exams — with who booked it), read from the university's public
   room booking system by `scraper/bookings.py` into `data/bookings.json` every four hours. Some
   Turkish letters arrive from that system as "?"; they're shown as "·".
-- **Floor maps** — the Map tab draws each floor of a building with every room on it, lit up by
-  whether it's in use right now; search a room and it opens on its floor (`#map/FENS/G032`), and
-  Rooms links each mapped room to its spot. The floors come from photos of the evacuation plans on
-  the walls: `tools/floorplans.py` straightens each photo onto the building's courtyard (so the
-  floors line up), traces the walls and room outlines, and writes `data/maps.json` plus a wall
-  drawing per floor in `data/maps/`. Each building has a config in `tools/floorplans/<building>.json`
-  naming the courtyard corners in each photo and where every room is (a point inside it, or a box
-  or polygon where the drawing leaves a door gap open). FENS is mapped so far.
 - **Guides** — short articles (registration week, finals, this term's dates, how to use each tab)
   written in Markdown in `content/guides/`. `build_guides.py` turns them into `data/guides.json` for the
   Guides tab (`#guide/<slug>` links to one) and `build_pages.py` also writes them as static pages at
