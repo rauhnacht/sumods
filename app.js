@@ -3221,7 +3221,46 @@ function renderToday() {
 /* --------------------------------------------------------------- rooms view */
 
 function roomList() {
-  return [...App.idx.rooms.keys()].filter(Boolean).sort((a, b) => naturalKey(a).localeCompare(naturalKey(b)));
+  const names = new Set([...App.idx.rooms.keys()].filter(Boolean));
+  if (App.bookings) Object.keys(App.bookings.rooms || {}).forEach((r) => names.add(r));
+  return [...names].sort((a, b) => naturalKey(a).localeCompare(naturalKey(b)));
+}
+
+/* Room bookings (scraper/bookings.py → data/bookings.json): everything booked on a room through the
+   university's room system for this week and next. Course sections are already in the schedule; the
+   rest — club events, office and review hours, extra exams — are "events", with who booked them. */
+async function loadBookings() {
+  if (App.bookings !== undefined) return App.bookings;
+  if (window.SUMODS_DATA) return (App.bookings = window.SUMODS_DATA.bookings || null);
+  App.bookings = await fetchJSON('data/bookings.json').catch(() => null);
+  return App.bookings;
+}
+
+/** The Mondays the bookings file covers (ISO dates), this week first. */
+function bookingWeeks() {
+  const bk = App.bookings;
+  if (!bk) return [];
+  const weeks = [];
+  for (let d = bk.from; d <= bk.to; d = addDaysISO(d, 7)) weeks.push(d);
+  const thisMonday = addDaysISO(istanbulToday(), -istanbulNow().day);
+  return weeks.filter((w) => addDaysISO(w, 6) >= thisMonday);
+}
+
+/** The non-course bookings of a room in the week starting on monday: one entry per day it happens. */
+function roomEvents(room, monday) {
+  const bk = App.bookings;
+  if (!bk) return [];
+  const out = [];
+  for (const b of bk.bookings) {
+    if (b.room !== room || !/^[A-Z]/i.test(b.id)) continue;
+    for (let i = 0; i < 7; i++) {
+      const date = addDaysISO(monday, i);
+      if (date < b.from || date > b.to || !b.days.includes(i)) continue;
+      const info = bk.events[b.id] || {};
+      out.push({ ...b, date, day: i, title: info.title || 'Booked', by: info.by || '' });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
 }
 
 function buildingOf(place) {
@@ -3230,6 +3269,7 @@ function buildingOf(place) {
 }
 
 function renderRooms() {
+  if (App.bookings === undefined) loadBookings().then(() => { if (store.view === 'rooms') renderRooms(); });
   const filter = fold($('#room-search').value.trim());
   const rooms = roomList().filter((r) => !filter || fold(r).includes(filter));
   const byBuilding = new Map();
@@ -3251,8 +3291,24 @@ function renderRooms() {
     color: Math.abs([...sec.course.subj].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7)) % COLORS,
     code: sec.component.code, group: sec.group, where: sec.people[0] || '',
   }));
-  wrap.innerHTML = `<h3 class="building">${esc(App.room)} — ${meetings.length} class${meetings.length === 1 ? '' : 'es'} a week</h3><div class="card grid-card" id="room-grid"></div>`;
-  renderGrid($('#room-grid'), blocks, { orientation: orientation(), nowLine: true });
+  const weeks = bookingWeeks();
+  if (!weeks.includes(App.roomWeek)) App.roomWeek = weeks[0] || null;
+  const events = App.roomWeek ? roomEvents(App.room, App.roomWeek) : [];
+  events.forEach((ev, i) => blocks.push({ id: `rb:${i}`, kind: 'room', day: ev.day, start: ev.start, end: ev.end,
+    color: 7, code: ev.title, group: '', where: ev.by, cls: 'booking' }));
+  const info = App.bookings && App.bookings.rooms ? App.bookings.rooms[App.room] : null;
+  const facts = info ? [info.desc, info.cap ? `${info.cap} seats` : ''].filter(Boolean).join(' · ') : '';
+  const weekLabel = (w) => { const end = addDaysISO(w, 6); return `${dayLabel(w, false)} – ${dayLabel(end, false)}`; };
+  wrap.innerHTML = `<h3 class="building">${esc(App.room)} — ${meetings.length} class${meetings.length === 1 ? '' : 'es'} a week${events.length ? `, ${events.length} other booking${events.length === 1 ? '' : 's'}` : ''}</h3>
+    ${facts ? `<p class="cat-sub">${esc(facts)}</p>` : ''}
+    ${weeks.length ? `<div class="room-weeks seg" role="group" aria-label="Week">${weeks.map((w, k) => `<button type="button" class="chip-btn" data-room-week="${w}" aria-pressed="${w === App.roomWeek}">${k === 0 ? 'This week' : k === 1 ? 'Next week' : esc(weekLabel(w))}</button>`).join('')}</div>` : ''}
+    <div class="card grid-card" id="room-grid"></div>
+    ${events.length ? `<div class="card room-bookings"><h4>Other bookings · ${esc(weekLabel(App.roomWeek))}</h4>
+      <table><tbody>${events.map((ev) => `<tr><td class="nw"><b>${esc(dayLabel(ev.date))}</b></td><td class="nw">${esc(hhmm(ev.start))}–${esc(hhmm(ev.end))}</td>
+        <td>${esc(ev.title)}${ev.from !== ev.to ? ' <span class="gr-muted">· weekly</span>' : ''}</td><td class="gr-muted">${esc(ev.by)}</td></tr>`).join('')}</tbody></table>
+      <p class="gr-muted small-note">From the university's room booking system, updated ${esc(dayLabel(App.bookings.updated.slice(0, 10)))}. Some Turkish letters come through as “·” there.</p></div>`
+      : App.bookings ? '<p class="gr-muted small-note">No other bookings on this room that week.</p>' : ''}`;
+  renderGrid($('#room-grid'), blocks, { orientation: orientation(), nowLine: App.roomWeek === weeks[0] });
 }
 
 /* --------------------------------------------------------------- CRN dialog */
@@ -5298,11 +5354,11 @@ function renderExams() {
       <span>${esc(dayLabel(d).split(' ')[0])}</span><b>${Number(d.slice(8))}</b><span>${esc(new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'short' }))}</span></button>`).join('')}</div>
     ${byDay.size ? [...byDay.entries()].map(([d, list]) => `<section class="ex-day" id="ex-${d}">
       <h3 class="ex-dayhead${d === today ? ' today' : ''}"><b>${esc(dayLabel(d))}</b><span class="gr-muted">${list.length} exam${list.length === 1 ? '' : 's'}${d === today ? ' · today' : ''}</span></h3>
-      <table class="ex-table"><tbody>${list.map((e) => `<tr class="${e.mine ? 'mine' : ''}${clashKeys.has(`${e.code}|${e.date}|${e.start}`) ? ' clash' : ''}">
+      <table class="ex-table"><colgroup><col class="c-time"><col class="c-code"><col class="c-title"><col class="c-room"></colgroup><tbody>${list.map((e) => `<tr class="${e.mine ? 'mine' : ''}${clashKeys.has(`${e.code}|${e.date}|${e.start}`) ? ' clash' : ''}">
         <td class="ex-time">${esc(time(e))}</td>
-        <td class="ex-code"><button type="button" data-ex-course="${esc(e.code)}">${esc(e.code)}</button><span class="gr-muted">${esc(sectionText(e.sections))}</span></td>
+        <td class="ex-code"><button type="button" data-ex-course="${esc(e.code)}">${esc(e.code)}</button>${sectionText(e.sections) ? `<span class="ex-secs gr-muted">${esc(sectionText(e.sections).replace(/^\s*·\s*/, ''))}</span>` : ''}</td>
         <td class="ex-title">${esc(e.title)}${e.people.size ? `<br><span class="gr-muted">${esc([...e.people].join(', '))}</span>` : ''}</td>
-        <td class="ex-room">${esc([...e.rooms].join(', ') || 'TBA')}</td></tr>`).join('')}</tbody></table></section>`).join('')
+        <td class="ex-room">${e.rooms.size ? [...e.rooms].map((r) => `<span class="nw">${esc(r)}</span>`).join(', ') : 'TBA'}</td></tr>`).join('')}</tbody></table></section>`).join('')
     : `<p class="empty-note">No final matches${st.mine ? ' among your courses' : ''}${st.q ? ` "${esc(st.q)}"` : ''}.</p>`}`;
 }
 
@@ -5894,7 +5950,8 @@ function bindEvents() {
     save();
   });
   $('#plan-pick').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === 'Escape') { App.planMenu = false; renderPlanPick(); $('#plan-btn').focus(); }
+    // preventDefault: focus moves to the plan button, and Enter would otherwise "click" it open again
+    if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); App.planMenu = false; renderPlanPick(); $('#plan-btn').focus(); }
   });
   document.addEventListener('click', (e) => {
     // a click inside the menu re-renders it, so its target may already be detached: that's not "outside"
@@ -6256,6 +6313,10 @@ function bindEvents() {
 
   // rooms
   $('#room-search').addEventListener('input', () => renderRooms());
+  $('#room-grid-wrap').addEventListener('click', (e) => {
+    const w = e.target.closest('[data-room-week]');
+    if (w) { App.roomWeek = w.dataset.roomWeek; renderRooms(); }
+  });
   $('#room-free').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-room]');
     if (!btn) return;

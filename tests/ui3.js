@@ -689,6 +689,12 @@ async function plansTest() {
   const c1 = await p.textContent('.tour-count');
   await p.click('.tour-btn.next'); await p.waitForTimeout(100);
   check('the home tour shows a drawn week and steps through', c1.startsWith('1 /') && (await p.textContent('.tour-count')).startsWith('2 /') && await p.locator('.tour-blk').count() > 4);
+  // rooms: other bookings from the room system, when the file has any for the room
+  const bkRoom = await p.evaluate(async () => { await loadBookings(); const b = App.bookings && App.bookings.bookings.find((x) => /^[A-Z]/.test(x.id)); return b ? b.room : null; });
+  if (bkRoom) {
+    await p.evaluate((r) => { App.room = r; App.roomWeek = null; setView('rooms'); }, bkRoom); await p.waitForTimeout(300);
+    check('a room lists its week picker and the grid renders', await p.locator('[data-room-week]').count() >= 1 && await p.locator('#room-grid .tt').count() === 1, bkRoom);
+  }
   // guides: list, reader, deep link, back
   await p.click('[data-view="guides"]'); await p.waitForTimeout(300);
   const gCards = await p.locator('#guides-body .guide-card').count();

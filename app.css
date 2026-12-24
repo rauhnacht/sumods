@@ -1013,11 +1013,15 @@ body.on-home footer { display: none; }
 .ex-dayhead { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: 16px; }
 .ex-dayhead .gr-muted { font-size: 13px; font-weight: 500; }
 .ex-dayhead.today b { color: var(--accent); }
-.ex-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; font-size: 13.5px; }
+.ex-table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; font-size: 13.5px; }
 .ex-table td { padding: 8px 12px; border-top: 1px solid var(--rule); vertical-align: top; }
 .ex-table tr:first-child td { border-top: 0; }
-.ex-table .ex-time { white-space: nowrap; font-weight: 700; width: 1%; }
-.ex-table .ex-code { white-space: nowrap; width: 1%; }
+.ex-table .ex-time { white-space: nowrap; font-weight: 700; }
+.ex-table td { overflow-wrap: anywhere; }
+/* the same columns on every day's table, whatever is in them */
+.ex-table .c-time { width: 136px; } .ex-table .c-code { width: 130px; } .ex-table .c-title { width: 36%; }
+.ex-table .ex-room .nw { white-space: nowrap; }
+.ex-table .ex-secs { display: block; font-size: 12px; }
 .ex-table .ex-code button { border: 0; background: none; padding: 0; font-weight: 700; color: var(--accent); }
 .ex-table .ex-title { color: var(--ink-2); }
 .ex-table .ex-room { color: var(--ink-2); font-size: 12.5px; }
@@ -1025,8 +1029,10 @@ body.on-home footer { display: none; }
 .ex-table tr.mine .ex-time::after { content: "yours"; margin-left: 6px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
 .ex-table tr.clash td { background: var(--clash-soft); }
 @media (max-width: 640px) {
-  .ex-table .ex-title { display: none; }
+  .ex-table { table-layout: auto; } .ex-table .ex-title { display: none; } .ex-table td { overflow-wrap: normal; }
   .ex-table td { padding: 7px 8px; }
+  .ex-table .c-time { width: 92px; } .ex-table .c-code { width: 92px; }
+  .ex-table tr.mine .ex-time::after { display: block; margin: 2px 0 0; }
 }
 
 /* ---------------------------------------------------------------- guides */
@@ -1149,3 +1155,15 @@ body.on-home footer { display: none; }
 
 .tabbar button { overflow: hidden; white-space: nowrap; text-overflow: clip; }
 @media (max-width: 400px) { .tabbar button { font-size: 9px; letter-spacing: -.02em; } }
+
+/* ------------------------------------------------------- rooms: other bookings */
+.room-weeks { margin: 4px 0 10px; }
+.blk.booking { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink-3) 14%, var(--surface)) 0 6px, color-mix(in srgb, var(--ink-3) 8%, var(--surface)) 6px 12px);
+  color: var(--ink); box-shadow: inset 3px 0 0 var(--ink-3); }
+.room-bookings { margin-top: 12px; padding: 14px 16px; }
+.room-bookings h4 { margin: 0 0 8px; font-size: 14px; }
+.room-bookings table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.room-bookings td { padding: 6px 10px 6px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+.room-bookings tr:first-child td { border-top: 0; }
+.room-bookings .nw, .nw { white-space: nowrap; }
+.small-note { font-size: 12px; margin: 8px 0 0; }

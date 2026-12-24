@@ -87,6 +87,10 @@ scraper/seats.py     seat availability per CRN
   when the course has run ("every fall since 2018; Spring '20").
 - **Your own events** — club meetings, a job, the gym: they sit in the timetable, count in
   clash checks and the optimiser, and go into the calendar file and the image.
+- **Room bookings** — the Rooms tab also shows what else is booked on a room this week and next
+  (club events, review hours, extra exams — with who booked it), read from the university's public
+  room booking system by `scraper/bookings.py` into `data/bookings.json` every four hours. Some
+  Turkish letters arrive from that system as "?"; they're shown as "·".
 - **Guides** — short articles (registration week, finals, this term's dates, how to use each tab)
   written in Markdown in `content/guides/`. `build_guides.py` turns them into `data/guides.json` for the
   Guides tab (`#guide/<slug>` links to one) and `build_pages.py` also writes them as static pages at

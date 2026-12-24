@@ -35,6 +35,11 @@ jobs:
         continue-on-error: true
         run: python -u scraper/exams.py
 
+      - name: Room bookings, this week and next (events, office hours, clubs)
+        continue-on-error: true   # a failed run keeps the previous data/bookings.json
+        timeout-minutes: 12
+        run: python -u scraper/bookings.py
+
       - name: Academic calendar
         continue-on-error: true
         run: python -u scraper/academic_calendar.py
