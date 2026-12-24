@@ -736,6 +736,15 @@ async function plansTest() {
   check('two programmes compare side by side with what they share', /129 SU/.test(await p.textContent('.pr-table')) && /125 SU/.test(await p.textContent('.pr-table')) && /Required in both/.test(await p.textContent('#programmes-body')));
   await p.click('.tabs [data-view="tools"]'); await p.click('#tools-body [data-view="wallpaper"]'); await p.click('[data-wall="size"] [data-value="desktop"]');
   check('the wallpaper previews at the chosen size', await p.getAttribute('.wall-prev svg', 'viewBox') === '0 0 960 540');
+  await p.click('.tabs [data-view="tools"]');
+  const cards = await p.$$eval('#tools-body .tcard', (n) => n.map((c) => [!!c.querySelector('.td').children.length, c.querySelector('h4 button').textContent]));
+  await p.click('.tcard-guide >> nth=0'); await p.waitForSelector('.guide h1');
+  check('the Tools page draws a card per tool, and a card\'s Guide opens the guide, not the tool', cards.length === 7 && cards.every(([d]) => d) && await p.evaluate(() => store.view === 'guides' && location.hash === '#guide/grades-and-attendance'), JSON.stringify(cards));
+  await p.click('.tabs [data-view="links"]');
+  const links = await p.$$eval('#links-body a.tool-tile', (n) => n.map((l) => [l.getAttribute('href'), l.target, l.rel]));
+  check('Student links open the university\'s own sites in a new tab', links.length === 10 && links.every(([h, tg, rel]) => /^https:\/\/([a-z]+\.)*(sabanciuniv\.edu|sabanciuniv\.libcal\.com|mail\.google\.com)\//.test(h) && tg === '_blank' && rel === 'noopener')
+    && ['p_tr_request_form_w4f', 'sabanci_degree_audit_graduation.mnu'].every((s) => links.some(([h]) => h.endsWith(s))), JSON.stringify(links));
+  await p.click('.tabs [data-view="tools"]');
   await p.click('#subnav [data-view="ask"]');
   check('the AI prompt carries the timetable and leaves grades out', /CS 201 .*Lecture/.test(await p.inputValue('#ask-text')) && !/CGPA:/.test(await p.inputValue('#ask-text')));
   await p.click('#brand'); await p.waitForTimeout(200);

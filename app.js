@@ -1766,6 +1766,10 @@ function icon(name) {
     phone: '<rect x="4" y="1.5" width="8" height="13" rx="1.8"/><path d="M7 12.3h2"/>',
     chat: '<path d="M2 3.5h12v7.5H7.5L4.5 13.5V11H2z"/>',
     scale: '<path d="M8 2.5v11M5 13.5h6M3 4.5h10M3 4.5L1.3 9h3.4zM13 4.5L11.3 9h3.4z"/>',
+    mail: '<rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.5"/><path d="M2.2 4.4L8 8.8l5.8-4.4"/>',
+    bus: '<rect x="2.5" y="2.5" width="11" height="9.5" rx="1.8"/><path d="M2.5 7.8h11M8 2.5v5.3M4.5 12v1.6M11.5 12v1.6M5 10v.1M11 10v.1"/>',
+    ball: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2v12M3.9 3.6c2.4 2.4 2.4 6.4 0 8.8M12.1 3.6c-2.4 2.4-2.4 6.4 0 8.8"/>',
+    out: '<path d="M6.5 3.5H4A1.5 1.5 0 002.5 5v7A1.5 1.5 0 004 13.5h7a1.5 1.5 0 001.5-1.5V9.5M9.5 2.5h4v4M13.3 2.7L7.5 8.5"/>',
     target: '<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/>',
     edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
   };
@@ -3437,6 +3441,7 @@ function renderToday() {
       <a class="btn" href="https://suis.sabanciuniv.edu/prod/twbkwbis.P_WWWLogin" target="_blank" rel="noopener">BannerWeb</a>
       <a class="btn" href="https://mysu.sabanciuniv.edu" target="_blank" rel="noopener">MySU</a>
       <a class="btn" href="https://sucourse.sabanciuniv.edu" target="_blank" rel="noopener">SUCourse</a>
+      <button type="button" class="btn quiet" data-view="links">All links</button>
     </nav>
     ${tt().order.length || customEvents().length ? '' : '<p class="empty-note">Add courses in the Timetable tab and your classes show up here, day by day.</p>'}
     ${cards.join('')}
@@ -5902,19 +5907,81 @@ function renderAsk() {
       <p class="cat-sub">You can edit it before copying. AI assistants get course rules wrong: check what they say against Programmes and BannerWeb.</p></div></div>`;
 }
 
-/* The hub: every tool in one place. [icon, name, line, view or dialog] */
-const TOOL_GROUPS = [
-  ['Grades', [['target', 'CGPA planner', 'Try grades, repeats and targets.', 'gpa'], ['list', 'Grades', 'This term\'s marks, from each syllabus.', 'grades']]],
-  ['Degree', [['book', 'Degree plan', 'Terms in order, requirements ticked off.', 'plan'], ['scale', 'Programmes', 'What a major or minor asks for, up to three side by side.', 'programmes'], ['star', 'Courses by group', 'Electives, minors, faculty pools and topics.', 'courses']]],
-  ['Timetable', [['wand', 'Optimiser', 'The best section mix for the week you want.', '!arrange'], ['search', 'Course finder', 'Which courses still fit your week.', '!finder'], ['phone', 'Wallpaper', 'Your week as a phone, tablet or desktop background.', 'wallpaper'], ['calendar', 'Calendar file', 'Classes and finals for Google, Apple or Outlook.', '!export'], ['chat', 'Ask an AI', 'Your term as a prompt, ready to paste.', 'ask']]],
-  ['On campus', [['calendar', 'Today', 'Where to be next, and attendance.', 'today'], ['door', 'Rooms', 'Free classrooms and what\'s on in each.', 'rooms'], ['check', 'Finals', 'Every final, by day.', 'exams']]],
-  ['Reading', [['info', 'Guides', 'Registration, grades and the plan, explained.', 'guides']]],
+/* The Tools page: the main tools as cards with a small drawing of what each does, the rest of the site as a list.
+   Card: [drawing, icon, name, line, view or !dialog, guide]. The drawings are samples, except the two weeks. */
+const TOOL_CARDS = [
+  ['Grades and degree', 'Where you stand, what is left and what it takes.', [
+    ['gpa', 'target', 'CGPA planner', 'Try grades and repeats, and see the average a target needs.', 'gpa', 'grades-and-attendance'],
+    ['audit', 'book', 'Degree plan', 'Import your transcript and see which requirements are done and which are left.', 'plan', 'degree-plan'],
+    ['compare', 'scale', 'Compare programmes', 'Up to three majors or minors side by side, with the courses they share.', 'programmes', 'degree-plan'],
+  ]],
+  ['Timetable', 'Shape the week, then take it with you.', [
+    ['optimise', 'wand', 'Optimiser', 'The best section mix for the week you want.', '!arrange', 'timetable-in-five-minutes'],
+    ['finder', 'search', 'Course finder', 'Which courses still fit around your classes.', '!finder', 'timetable-in-five-minutes'],
+    ['wallpaper', 'phone', 'Wallpaper', 'Your week as a phone, tablet or desktop background.', 'wallpaper'],
+    ['ask', 'chat', 'Ask an AI', 'Your term as a ready-made prompt for any assistant.', 'ask'],
+  ]],
 ];
+const TOOL_MORE = [
+  ['Courses by group', 'Electives, minors, faculty pools and topics.', 'courses'], ['Calendar file', 'Classes and finals for Google, Apple or Outlook.', '!export'],
+  ['Finals', 'Every final, by day.', 'exams'], ['Rooms', 'Free classrooms and what\'s on in each.', 'rooms'], ['Today', 'Where to be next, and attendance.', 'today'],
+  ['Grades', 'This term\'s marks, from each syllabus.', 'grades'], ['Student links', 'MySU, SUCourse, transcript, shuttle and more.', 'links'], ['Guides', 'Registration, grades and the plan, explained.', 'guides'],
+];
+const toolGo = (to) => (to[0] === '!' ? `data-tool-open="${to.slice(1)}"` : `data-view="${to}"${to === 'courses' ? ' data-cat-group="programme"' : ''}`);
+
+function toolDrawing(kind) {
+  const bar = (label, note, pct, c) => `<div class="td-bar"><span><b>${label}</b><i>${note}</i></span><em><u class="c${c}" style="width:${pct}%"></u></em></div>`;
+  const week = (list) => `<div class="td-week">${[0, 1, 2, 3, 4].map((d) => `<div>${list.filter((b) => b[0] === d).map(([, top, h, c]) => `<u class="c${c}" style="top:${top}%;height:${h}%"></u>`).join('')}</div>`).join('')}</div>`;
+  if (kind === 'gpa') return bar('3.00', 'on track', 88, 1) + bar('3.30', 'needs a B+ average', 62, 0) + bar('3.70', 'needs straight A\'s', 24, 2);
+  if (kind === 'audit') return bar('Required', '26 / 40 SU', 65, 0) + bar('Core electives', '18 / 27 SU', 67, 1) + bar('Area electives', '9 / 9 SU', 100, 3);
+  if (kind === 'compare') return `<table class="td-table"><tr><th></th><th>CS</th><th>EE</th><th>IE</th></tr>${['Required', 'Core', 'Area'].map((n, r) => `<tr><td>${n}</td>${[0, 1, 3].map((c, k) => `<td><u class="c${c}" style="width:${[[92, 78, 70], [58, 66, 48], [30, 36, 44]][r][k]}%"></u></td>`).join('')}</tr>`).join('')}</table>`;
+  if (kind === 'optimise') return `<div class="td-pair">${week([[0, 4, 18, 0], [1, 40, 26, 1], [2, 74, 20, 3], [3, 8, 22, 4], [4, 60, 18, 0]])}<span class="td-to">${icon('chevron')}</span>${week([[0, 22, 26, 1], [0, 52, 18, 0], [1, 22, 22, 4], [2, 30, 18, 0], [2, 52, 20, 3]])}</div>`;
+  if (kind === 'finder') return `<div class="td-find"><span>${icon('search')} Fits Tue and Thu, no prerequisites</span>${[['A course that fits', 3], ['Another one', 4]].map(([t, c]) => `<div><u class="c${c}"></u>${t}<i>fits</i></div>`).join('')}</div>`;
+  if (kind === 'ask') return `<div class="td-chat"><p class="me">What should I take next term?</p><p>You have two core electives left. These fit your prerequisites…</p></div>`;
+  // the wallpaper shows the week you have (or the home page's sample)
+  const { blocks } = homeBlocks();
+  const seen = blocks.filter((b) => b.day < 5), from = Math.min(...seen.map((b) => b.start)), span = Math.max(...seen.map((b) => b.end)) - from;
+  return `<div class="td-phone">${seen.length ? week(seen.map((b) => [b.day, (b.start - from) / span * 100, (b.end - b.start) / span * 100, b.color ?? 0])) : ''}</div>`;
+}
 
 function renderTools() {
-  $('#tools-body').innerHTML = pageHead('Tools', 'Everything SUMods can do, in one place.') + TOOL_GROUPS.map(([title, items]) => `<h3 class="tool-h">${esc(title)}</h3>
-    <div class="tool-grid">${items.map(([ic, name, line, to]) => `<button type="button" class="tool-tile" ${to[0] === '!' ? `data-tool-open="${to.slice(1)}"` : `data-view="${to}"${to === 'courses' ? ' data-cat-group="programme"' : ''}`}>
-      <span class="home-ic">${icon(ic)}</span><span><b>${esc(name)}</b><small>${esc(line)}</small></span></button>`).join('')}</div>`).join('');
+  $('#tools-body').innerHTML = pageHead('Tools', 'For your grades, your degree and your week. Everything runs in your browser: no login, and nothing you enter is uploaded.')
+    + TOOL_CARDS.map(([title, line, cards]) => `<h3 class="tool-h">${esc(title)}</h3><p class="cat-sub tool-line">${esc(line)}</p>
+    <div class="tcards n${cards.length}">${cards.map(([kind, ic, name, text, to, guide]) => `<article class="tcard">
+      <div class="td td-${kind}" aria-hidden="true">${toolDrawing(kind)}</div>
+      <h4>${icon(ic)}<button type="button" ${toolGo(to)}>${esc(name)}</button></h4><p>${esc(text)}</p>
+      <footer><span class="tcard-open" aria-hidden="true">Open</span>${guide ? `<a class="tcard-guide" href="#guide/${guide}" aria-label="Guide for ${esc(name)}">${icon('info')} Guide</a>` : ''}</footer></article>`).join('')}</div>`).join('')
+    + `<h3 class="tool-h">The rest of SUMods</h3><div class="tool-grid">${TOOL_MORE.map(([name, line, to]) => `<button type="button" class="tool-tile" ${toolGo(to)}><span><b>${esc(name)}</b><small>${esc(line)}</small></span>${icon('chevron')}</button>`).join('')}</div>`;
+}
+
+/* Student links: the university's own sites. [icon, name, line, address] */
+const STUDENT_LINKS = [
+  ['Every day', [
+    ['grid', 'MySU', 'The student portal: announcements, services and forms.', 'https://mysu.sabanciuniv.edu/'],
+    ['mail', 'Student e-mail', 'Your Sabancı mailbox, on Gmail.', 'https://mail.google.com/'],
+    ['book', 'SUCourse', 'Course pages: materials, assignments and announcements.', 'https://sucourse.sabanciuniv.edu/'],
+  ]],
+  ['Registration and records', [
+    ['calendar', 'BannerWeb', 'Course registration, schedule and grades.', 'https://bannerweb.sabanciuniv.edu/'],
+    ['list', 'Transcript', 'Request your official transcript.', 'https://suis.sabanciuniv.edu/prod/sabanci_transcript.p_tr_request_form_w4f'],
+    ['check', 'Degree audit', 'What the university counts toward your graduation.', 'https://suis.sabanciuniv.edu/prod/twbkwbis.P_GenMenu?name=sabanci_degree_audit_graduation.mnu'],
+  ]],
+  ['Library', [
+    ['door', 'Library rooms', 'Book a study room in the Information Center.', 'https://sabanciuniv.libcal.com/'],
+    ['search', 'Library search', 'Find books, articles and databases.', 'https://icsearch.sabanciuniv.edu/'],
+  ]],
+  ['Campus', [
+    ['bus', 'Shuttle hours', 'Routes and departure times.', 'https://www.sabanciuniv.edu/en/shuttle-hours'],
+    ['ball', 'Sports centre', 'Reserve courts and sessions.', 'https://sport.sabanciuniv.edu/'],
+  ]],
+];
+const linkHost = (url) => new URL(url).hostname.replace(/^www\./, '');
+
+function renderLinks() {
+  $('#links-body').innerHTML = pageHead('Student links', 'The university sites you open most. They open in a new tab; most ask for your SU login.')
+    + STUDENT_LINKS.map(([title, items]) => `<h3 class="tool-h">${esc(title)}</h3><div class="tool-grid">${items.map(([ic, name, line, url]) => `<a class="tool-tile" href="${esc(url)}" target="_blank" rel="noopener">
+      <span class="home-ic">${icon(ic)}</span><span><b>${esc(name)}</b><small>${esc(line)}</small><small class="link-host">${esc(linkHost(url))}</small></span>${icon('out')}</a>`).join('')}</div>`).join('')
+    + '<p class="gr-muted small-note">SUMods isn\'t affiliated with the university and never sees your login.</p>';
 }
 
 function bindTools() {
@@ -6265,6 +6332,7 @@ const SECTIONS = [
   { id: 'degree', label: 'Degree', subs: [['plan', 'Degree plan', 'book', 'Your terms and requirements'], ['gpa', 'CGPA planner', 'target', 'What you need for a target'], ['programmes', 'Programmes', 'scale', 'Requirements, side by side']] },
   { id: 'campus', label: 'Rooms', subs: [['rooms', 'Rooms', 'door', 'Free classrooms and room weeks']] },
   { id: 'tools', label: 'Tools', subs: [['tools', 'All tools', 'tools', 'Everything SUMods can do'], ['wallpaper', 'Wallpaper', 'phone', 'Your week as a phone background'], ['ask', 'Ask an AI', 'chat', 'Your term as a ready-made prompt'], ['guides', 'Guides', 'info', 'How registration and grades work']] },
+  { id: 'links', label: 'Links', subs: [['links', 'Student links', 'link', 'MySU, transcript, shuttle…']] },
 ];
 const sectionOf = (view) => (view === 'courses' ? 'courses' : (SECTIONS.find((s) => s.subs.some(([v]) => v === view)) || { id: view }).id);
 
@@ -6278,6 +6346,7 @@ function menuItems(id) {
     return CAT_GROUPS.map(([key, label, line]) => `<button type="button" role="menuitem" data-view="courses" data-cat-group="${key}" aria-selected="${store.view === 'courses' && (App.catGroup || 'all') === key}">
       <span><b>${esc(label)}${catCount(key) ? ` <i>${catCount(key)}</i>` : ''}</b><small>${esc(line)}</small></span></button>`).join('');
   }
+  if (id === 'links') return STUDENT_LINKS.flatMap(([, items]) => items).map(([ic, name, , url]) => `<a role="menuitem" href="${esc(url)}" target="_blank" rel="noopener"><span class="tp-ic">${icon(ic)}</span><span><b>${esc(name)}</b><small>${esc(linkHost(url))}</small></span></a>`).join('');
   const item = ([view, label, ic, line]) => `<button type="button" role="menuitem" data-view="${view}" aria-selected="${store.view === view}"><span class="tp-ic">${icon(ic)}</span><span><b>${esc(label)}</b><small>${esc(line)}</small></span></button>`;
   if (id === 'more') {                                                            // the phone's More: whatever the bar itself doesn't open
     const onBar = $$('.tabbar [data-view]').map((b) => b.dataset.view);
@@ -6295,13 +6364,13 @@ function navMenu(from, { focus = false } = {}) {
   if (!from) return;
   const sheet = !!from.closest('.tabbar');
   pop.classList.toggle('sheet', sheet);
-  pop.classList.toggle('wide', from.dataset.menu === 'courses');
+  pop.classList.toggle('wide', ['courses', 'links'].includes(from.dataset.menu));
   pop.innerHTML = menuItems(from.dataset.menu);
   pop.dataset.for = from.dataset.menu;
   const r = from.getBoundingClientRect();
   pop.style.top = sheet ? '' : `${r.bottom + 6}px`;
   pop.style.left = sheet ? '' : `${Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8))}px`;
-  if (focus) (pop.querySelector('[aria-selected="true"]') || pop.querySelector('button')).focus();
+  if (focus) (pop.querySelector('[aria-selected="true"]') || pop.querySelector('button, a')).focus();
 }
 
 /** The strip of sub-tabs at the top of a section's pages. */
@@ -6498,6 +6567,7 @@ function render() {
   if (store.view === 'gpa') renderGpa();
   if (store.view === 'programmes') renderProgrammes();
   if (store.view === 'tools') renderTools();
+  if (store.view === 'links') renderLinks();
   if (store.view === 'wallpaper') renderWallpaper();
   if (store.view === 'ask') renderAsk();
   // a background data load mustn't wipe a box you're typing in
@@ -6611,7 +6681,7 @@ function bindEvents() {
     let timer = null;
     const later = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
     $$('.tabs button').forEach((b) => {
-      b.addEventListener('mouseenter', () => later(() => navMenu(b.dataset.menu && SECTIONS.some((x) => x.id === b.dataset.menu && (x.subs.length > 1 || x.id === 'courses')) ? b : null), $('#nav-pop').hidden ? 90 : 0));
+      b.addEventListener('mouseenter', () => later(() => navMenu(b.dataset.menu && SECTIONS.some((x) => x.id === b.dataset.menu && (x.subs.length > 1 || x.id === 'courses' || x.id === 'links')) ? b : null), $('#nav-pop').hidden ? 90 : 0));
       b.addEventListener('mouseleave', () => later(() => navMenu(null), 220));
       b.addEventListener('click', () => clearTimeout(timer));      // a menu still on its way mustn't land on the page you just opened
     });
@@ -6626,7 +6696,7 @@ function bindEvents() {
     if (e.key === 'Escape') { const from = $$('[data-menu]').find((b) => b.getAttribute('aria-expanded') === 'true'); navMenu(null); if (from) from.focus(); }
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.closest('#nav-pop')) {
       e.preventDefault();
-      const items = [...pop.querySelectorAll('button')], at = items.indexOf(document.activeElement);
+      const items = [...pop.querySelectorAll('button, a')], at = items.indexOf(document.activeElement);
       items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
     }
   });
