@@ -85,7 +85,8 @@ def main():
         html = html.replace(tag, "")
     fav = ROOT / "icons" / "favicon.png"
     if fav.exists():
-        html = html.replace('href="icons/favicon.png?v=2"', 'href="data:image/png;base64,' + base64.b64encode(fav.read_bytes()).decode() + '"')
+        html = re.sub(r'<link rel="icon" href="favicon\.ico[^>]*>\n', '', html)
+        html = re.sub(r'href="icons/favicon\.png[^"]*"', 'href="data:image/png;base64,' + base64.b64encode(fav.read_bytes()).decode() + '"', html)
     for name in ("brand.png", "brand-hat.png"):     # the logo goes in the file, which has no icons folder beside it
         img = ROOT / "icons" / name
         if img.exists():
