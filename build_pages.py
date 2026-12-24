@@ -262,7 +262,7 @@ def guide_page(g: dict, base: str) -> str:
   <h1>{e(g["title"])}</h1>
   <p class="lede">{e(g["description"])}</p>
   <p class="meta">{e(g.get("tag") or "Guide")} · {g["minutes"]} min read · updated {e(g["updated"])}</p>
-  <article class="guide-body">{g["html"]}</article>
+  <article class="guide-body">{g["html"].replace('src="img/', 'src="../../img/')}</article>
   <div class="detail-links"><a class="btn primary" href="../../#guide/{e(g["slug"])}">Open SUMods</a> <a class="btn" href="../">All guides</a></div>"""
     return guide_shell(g["title"], g["description"], url, "../../", body)
 

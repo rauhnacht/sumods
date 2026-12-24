@@ -13,7 +13,8 @@ A guide starts with a front-matter block:
   ---
 
 and is written in a small Markdown subset: # / ## / ### headings, paragraphs, - and 1. lists,
-> callouts, **bold**, *italic*, `code` and [links](https://…). Links to "#…" stay inside the app.
+> callouts, **bold**, *italic*, `code`, [links](https://…) and pictures on a line of their own:
+![What the picture shows](tt-grid.webp) — the file sits in img/guides/. Links to "#…" stay inside the app.
 
   python build_guides.py            # writes data/guides.json
 """
@@ -41,6 +42,22 @@ def inline(text: str) -> str:
         attrs = ' rel="noopener" target="_blank"' if external else ""
         return f'<a href="{html.escape(url, quote=True)}"{attrs}>{label}</a>'
     return re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, out)
+
+
+def webp_size(path: Path) -> tuple[int, int]:
+    """Width and height of a WebP file, read from its header (no imaging library needed in CI)."""
+    b = path.read_bytes()[:30]
+    if b[:4] != b"RIFF" or b[8:12] != b"WEBP":
+        raise ValueError(f"{path.name}: not a WebP file")
+    kind = b[12:16]
+    if kind == b"VP8 ":
+        return int.from_bytes(b[26:28], "little") & 0x3FFF, int.from_bytes(b[28:30], "little") & 0x3FFF
+    if kind == b"VP8L":
+        v = int.from_bytes(b[21:25], "little")
+        return (v & 0x3FFF) + 1, ((v >> 14) & 0x3FFF) + 1
+    if kind == b"VP8X":
+        return int.from_bytes(b[24:27], "little") + 1, int.from_bytes(b[27:30], "little") + 1
+    raise ValueError(f"{path.name}: unknown WebP kind {kind!r}")
 
 
 def slugify(text: str) -> str:
@@ -78,6 +95,16 @@ def to_html(md: str) -> tuple[str, list[dict]]:
         ul = re.match(r"^\s*[-*]\s+(.*)$", line)
         ol = re.match(r"^\s*\d+[.)]\s+(.*)$", line)
         q = re.match(r"^>\s?(.*)$", line)
+        fig = re.match(r"^!\[([^\]]*)\]\(([\w.-]+)\)$", line.strip())
+        if fig:
+            flush()
+            cap, name = fig.group(1), fig.group(2)
+            if not (ROOT / "img" / "guides" / name).exists():
+                raise ValueError(f"picture img/guides/{name} not found")
+            w, h = webp_size(ROOT / "img" / "guides" / name)   # taken at 2x: shown at half their pixels
+            out.append(f'<figure class="guide-fig"><img src="img/guides/{html.escape(name)}" alt="{html.escape(cap)}" width="{w // 2}" height="{h // 2}" loading="lazy">'
+                       + (f"<figcaption>{inline(cap)}</figcaption>" if cap else "") + "</figure>")
+            continue
         if h:
             flush()
             level = max(2, len(h.group(1)))      # the page title is the only h1
