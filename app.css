@@ -1192,4 +1192,4 @@ body.on-home footer { display: none; }
 .tools-pop small { display: block; font-size: 12px; color: var(--ink-3); }
 .tp-ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--paper); color: var(--ink-2); flex: none; }
 .tools-pop.sheet { left: 10px; right: 10px; bottom: calc(64px + env(safe-area-inset-bottom)); top: auto; min-width: 0; grid-template-columns: 1fr 1fr; }
-footer .credits { display: block; margin-top: 10px; }
+footer .credits, .home-foot .credits { display: block; margin-top: 10px; }
