@@ -5564,7 +5564,7 @@ function renderHome() {
 }
 
 /** Open or close the Tools menu: under the Tools button on wide screens, a sheet above the tab bar on phones. */
-function toolsMenu(open, from) {
+function toolsMenu(open, from, { focus = true } = {}) {
   const pop = $('#tools-pop');
   if (!pop) return;
   pop.hidden = !open;
@@ -5574,7 +5574,8 @@ function toolsMenu(open, from) {
     pop.style.top = `${r.bottom + 6}px`; pop.style.left = `${Math.max(8, r.left)}px`;
     pop.classList.remove('sheet');
   } else if (open) { pop.style.top = ''; pop.style.left = ''; pop.classList.add('sheet'); }
-  if (open) (pop.querySelector('[aria-selected="true"]') || pop.querySelector('button')).focus();
+  if (open && focus) (pop.querySelector('[aria-selected="true"]') || pop.querySelector('button')).focus();
+  if (!open) App.toolsHover = false;
 }
 
 function setView(view) {
@@ -5837,7 +5838,24 @@ function shareLink() {
 
 function bindEvents() {
   $$('[data-view]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.view === 'guides') openGuide(null); else setView(b.dataset.view); }));
-  $$('[data-tools]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); toolsMenu($('#tools-pop').hidden, b); }));
+  $$('[data-tools]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (App.toolsHover) { App.toolsHover = false; return; }   // opened by hovering: a click keeps it open
+    toolsMenu($('#tools-pop').hidden, b);
+  }));
+  // with a mouse, Tools opens on hover and closes a moment after the pointer leaves it and the menu
+  if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    let closeTimer = null;
+    const keep = () => clearTimeout(closeTimer);
+    const leave = () => { keep(); closeTimer = setTimeout(() => { if (App.toolsHover !== undefined) toolsMenu(false); }, 220); };
+    $('#tools-btn').addEventListener('mouseenter', () => {
+      keep();
+      if ($('#tools-pop').hidden) { toolsMenu(true, $('#tools-btn'), { focus: false }); App.toolsHover = true; }
+    });
+    $('#tools-btn').addEventListener('mouseleave', leave);
+    $('#tools-pop').addEventListener('mouseenter', keep);
+    $('#tools-pop').addEventListener('mouseleave', () => { if (!$('#tools-pop').classList.contains('sheet')) leave(); });
+  }
   document.addEventListener('click', (e) => { if (!$('#tools-pop').hidden && !e.target.closest('#tools-pop')) toolsMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#tools-pop').hidden) { toolsMenu(false); $('#tools-btn').focus(); } });
   window.addEventListener('resize', () => toolsMenu(false));
