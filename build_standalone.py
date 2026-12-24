@@ -8,6 +8,7 @@ Bundle index.html + app.css + app.js + data/ into one self-contained file
 """
 import argparse
 import base64
+import re
 import json
 from pathlib import Path
 
@@ -38,6 +39,19 @@ def main():
     program_overrides = json.loads(overrides_path.read_text(encoding="utf-8")) if overrides_path.exists() else None
     catalog_path = ROOT / "data" / "catalog.json"
 
+    def guides_bundle():
+        """Guides, with their pictures inlined so the file works offline."""
+        p = ROOT / "data" / "guides.json"
+        if not p.exists():
+            return None
+        g = json.loads(p.read_text(encoding="utf-8"))
+        def inline_img(m):
+            f = ROOT / "img" / "guides" / m.group(1)
+            return 'src="data:image/webp;base64,' + base64.b64encode(f.read_bytes()).decode() + '"' if f.exists() else m.group(0)
+        for guide in g["guides"]:
+            guide["html"] = re.sub(r'src="img/guides/([\w.-]+)"', inline_img, guide["html"])
+        return g
+
     def maps_bundle():
         """Floor maps: plain vector outlines, so they travel in the bundle as they are."""
         p = ROOT / "data" / "maps.json"
@@ -56,8 +70,7 @@ def main():
         "bookings": json.loads((ROOT / "data" / "bookings.json").read_text(encoding="utf-8"))
                     if (ROOT / "data" / "bookings.json").exists() else None,
         "maps": maps_bundle(),
-        "guides": json.loads((ROOT / "data" / "guides.json").read_text(encoding="utf-8"))
-                  if (ROOT / "data" / "guides.json").exists() else None,
+        "guides": guides_bundle(),
         "programs": json.loads(programs_path.read_text(encoding="utf-8")).get("programs", [])
         if programs_path.exists() else [],
         "index": index,

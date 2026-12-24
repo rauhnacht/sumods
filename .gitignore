@@ -7,4 +7,4 @@ courses/
 sitemap.xml
 robots.txt
 .DS_Store
-guides/
+/guides/
