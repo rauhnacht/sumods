@@ -761,7 +761,7 @@ async function plansTest() {
   check('five tabs, and a tool\'s page keeps More and Tools lit', await p.locator('.tabs button').count() === 5 && await p.textContent('.tabs [aria-selected="true"]') === 'More' && await p.textContent('#subnav [aria-current]') === 'Tools');
   check('the address for assistants is there, with its guide', await p.inputValue('#ask-url') === 'https://sumods.com/mcp' && await p.locator('#ask-connect a[href="#guide/connect-an-assistant"]').count() === 1);
   const claudeAdd = new URL(await p.getAttribute('#ask-body .ai-add a', 'href'));
-  check('Add to Claude fills in the name and address', claudeAdd.host === 'claude.ai' && claudeAdd.searchParams.get('modal') === 'add-custom-connector' && claudeAdd.searchParams.get('connectorUrl') === 'https://sumods.com/mcp');
+  check('Add to Claude opens the page in Claude\'s directory', claudeAdd.href === 'https://claude.ai/directory/sumods');
   check('the old prompts are gone', await p.locator('#ask-text, [data-ask-q]').count() === 0);
   await p.click('#ask-steps [data-ai-for="chatgpt"]');
   await p.click('#ask-steps [data-ai-step="1"]');

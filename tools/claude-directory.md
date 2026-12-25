@@ -49,4 +49,4 @@ Deploy first: the portal opens the documentation and privacy links.
 
 **Test & launch** — confirm only after trying each of the eight tools once in Claude.
 
-After approval, choose **Publish**, then change `CLAUDE_ADD` in `app.js` to the listing's address.
+After approval, choose **Publish**. The listing is https://claude.ai/directory/sumods (`CLAUDE_ADD` in `app.js`).

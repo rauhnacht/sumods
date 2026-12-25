@@ -9,12 +9,11 @@ AI assistants don't know this term's schedule, so they guess. Connect yours to S
 
 ## Claude
 
-1. Open [Add SUMods to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=SUMods&connectorUrl=https%3A%2F%2Fsumods.com%2Fmcp). The name and address are filled in.
-2. Check that the address is `https://sumods.com/mcp` and choose **Continue**.
-3. Keep **No sign-in** and choose **Add**.
-4. In a chat, turn SUMods on under **+ → Connectors**.
+1. Open [SUMods in Claude's directory](https://claude.ai/directory/sumods).
+2. Choose **Connect**. There is nothing to sign in to at SUMods.
+3. In a chat, turn SUMods on under **+ → Connectors**.
 
-To add it by hand, open [Connectors](https://claude.ai/customize/connectors), choose **Add**, then **Add custom connector**, and paste the address. The free plan allows one custom connector. On a Team or Enterprise plan, an owner has to add it first.
+On a Team or Enterprise plan, an owner has to add it first. If the page doesn't open for you, add it by hand: open [Connectors](https://claude.ai/customize/connectors), choose **Add**, then **Add custom connector**, and paste `https://sumods.com/mcp`.
 
 ## ChatGPT
 

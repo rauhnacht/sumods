@@ -307,8 +307,8 @@ files the site does, and goes up with the site over FTP. It needs PHP 7.2 or new
 - It answers protocol 2026-07-28 and the handshake versions back to 2025-03-26.
 - ChatGPT treats a tool without `readOnlyHint` as one that changes things and asks before each call. Assistants may keep a
   copy of the tool list, so add to a tool's inputs rather than rename them.
-- The home page and Ask an AI link to Claude's "Add custom connector" window (`CLAUDE_ADD` in `app.js`). Once SUMods is in
-  Claude's directory, point it at the listing. `tools/claude-directory.md` has the text for the listing, and
+- The home page and Ask an AI link to SUMods's page in Claude's directory (`CLAUDE_ADD` in `app.js`).
+  `tools/claude-directory.md` has the text for the listing, and
   `content/privacy.md` becomes `/privacy/`, which the directory asks for.
 - `corrections()` repeats `applyOverrides()` from `app.js`, and the room rules repeat the Rooms page: change both together.
   `node tests/mcp.js` compares them, and checks the protocol, timetables and free rooms.

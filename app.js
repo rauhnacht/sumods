@@ -6319,7 +6319,7 @@ function renderWallpaper() {
 
 const MCP_URL = 'https://sumods.com/mcp';
 // opens Claude's own "Add custom connector" window with the name and address filled in; swap for the directory page once listed
-const CLAUDE_ADD = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=SUMods&connectorUrl=${encodeURIComponent(MCP_URL)}`;
+const CLAUDE_ADD = 'https://claude.ai/directory/sumods';          // our page in Claude's directory
 const CHATGPT_ADD = 'https://chatgpt.com/plugins';
 const ASSISTANTS = {
   // marks from simple-icons (CC0); the names and marks belong to their owners
@@ -6435,12 +6435,10 @@ const press = (text, cls = '') => `<span class="ai-press ${cls}">${text}${HAND}<
 const field = (label, value, after = '') => `<label>${label}</label><span class="ai-field"><b>${value}</b>${after}</span>`;
 const AI_STEPS = {
   claude: { go: ['Add to Claude', CLAUDE_ADD], steps: [
-    ['Press Add to Claude', 'It opens Claude with the name and address filled in. Sign in there first if it asks.',
+    ['Press Add to Claude', 'It opens the SUMods page in Claude\'s directory. Sign in there first if it asks.',
       () => `<h4>SUMods</h4><p>Courses, seats, finals and free rooms at Sabancı.</p>${press(`${aiMark('claude')} Add to Claude`, 'main')}`],
-    ['Check the address, then Continue', 'It should be sumods.com/mcp. Claude notes that a link filled it in.',
-      () => `<h4>Add custom connector</h4>${field('Name', 'SUMods')}${field('Remote MCP server URL', MCP_URL)}${press('Continue', 'main')}`],
-    ['Keep No sign-in, then Add', 'SUMods has no accounts. The window can look a little different from this.',
-      () => `<h4>Sign-in</h4><ul class="ai-opts"><li>Sign in now</li><li>API key</li><li class="on">No sign-in</li></ul>${press('Add', 'main')}`],
+    ['Press Connect', 'SUMods has no accounts, so there is nothing to sign in to. The page can look a little different from this.',
+      () => `<h4>SUMods</h4><p>Look up Sabancı University courses, seats, finals and free rooms, and build clash-free timetables.</p>${press('Connect', 'main')}`],
     ['Turn it on in a chat', 'Open + → Connectors and switch SUMods on. Then ask.',
       () => `<ul class="ai-menu"><li>Add files</li><li class="on">Connectors</li></ul><div class="ai-row">SUMods ${press('<i class="ai-sw"></i>', 'bare')}</div><div class="ai-chatbox"><b>+</b> Which core electives still have seats?</div>`],
   ] },
@@ -6465,7 +6463,7 @@ function stepsHTML() {
     <div class="ai-guide"><div><ol>${steps.map(([t, s], i) => `<li><button type="button" data-ai-step="${i}"${i === at ? ' aria-current="step"' : ''}><b>${esc(t)}</b><span>${esc(s)}</span></button></li>`).join('')}</ol>
       <a class="btn primary" href="${esc(go[1])}" target="_blank" rel="noopener">${aiMark(id)} ${go[0]}</a></div>
       <div class="ai-window" aria-hidden="true"><div class="ai-bar"><i></i><i></i><i></i><span>${aiMark(id)} ${ASSISTANTS[id].name}</span></div><div class="ai-scene">${steps[at][2]()}</div></div></div>
-    <p class="ai-fine">${id === 'claude' ? 'Works on every Claude plan; the free one allows a single custom connector. On a Team or Enterprise plan an owner adds it.'
+    <p class="ai-fine">${id === 'claude' ? 'On a Team or Enterprise plan an owner adds it first.'
     : 'If you don\'t see Add custom MCP server, your plan doesn\'t have it: OpenAI lists Business, Enterprise and Edu.'}</p>`;
 }
 
