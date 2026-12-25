@@ -6346,19 +6346,25 @@ function askText() {
   return out.join('\n\n');
 }
 
+const MCP_URL = 'https://sumods.com/mcp';      // mcp.php
+
 function renderAsk() {
   const host = $('#ask-body');
   const a = { q: 'next', table: true, plan: true, needs: true, grades: false, ...(store.prefs.ask || {}) };
   const row = (key, label, hint) => `<label class="set-row"><span>${esc(label)}${hint ? `<small class="set-hint">${esc(hint)}</small>` : ''}</span><input type="checkbox" class="switch" role="switch" data-ask="${key}"${a[key] ? ' checked' : ''}></label>`;
-  host.innerHTML = `${pageHead('Ask an AI', 'Puts your own term into a prompt you can paste into any AI assistant. SUMods sends nothing anywhere: you copy it, you decide.')}
+  host.innerHTML = `${pageHead('Ask an AI', 'Connect your assistant so it can look things up here, or copy your own term into it as a prompt.')}
+    <div class="card tool-card" id="ask-connect"><h3 class="look-h">Connect your assistant</h3>
+      <p class="cat-sub">Add this address to Claude, ChatGPT or another assistant that takes MCP servers. It can then check courses, seats, exams and free rooms itself, and build a timetable for you to open here.</p>
+      <div class="ask-url"><input class="fd-input" id="ask-url" readonly value="${MCP_URL}" aria-label="Address of the SUMods MCP server"><button type="button" class="btn primary" id="ask-url-copy">${icon('copy')} Copy</button><a class="btn" href="#guide/connect-an-assistant">How to connect</a></div>
+      <p class="cat-sub">It only reads what SUMods already shows. It can't see your timetable, plan or grades unless you give them to the assistant.</p></div>
     <div class="gpa-layout"><div class="card tool-card">
-      <h3 class="look-h">Question</h3>
+      <h3 class="look-h">Or copy a prompt</h3>
       <div class="ask-qs">${ASK_QUESTIONS.map(([k, label]) => `<button type="button" class="tile" data-ask-q="${k}" aria-pressed="${a.q === k}"><b>${esc(label)}</b></button>`).join('')}</div>
       <h3 class="look-h" style="margin-top:16px">Include</h3>
       <div class="look-rows">${row('table', 'This term\'s timetable')}${row('plan', 'Degree plan')}${row('needs', 'Requirements left')}${row('grades', 'Grades and CGPA', 'Off unless you want to share them')}</div></div>
     <div class="card tool-card"><h3 class="look-h">The prompt</h3><textarea class="paste ask-text" id="ask-text" rows="18" aria-label="The prompt">${esc(askText())}</textarea>
       <div class="set-actions"><button type="button" class="btn primary" id="ask-copy">${icon('copy')} Copy</button></div>
-      <p class="cat-sub">You can edit it before copying. AI assistants get course rules wrong: check what they say against Programmes and BannerWeb.</p></div></div>`;
+      <p class="cat-sub">SUMods sends it nowhere: you copy it, and you can edit it first. AI assistants get course rules wrong: check what they say against Programmes and BannerWeb.</p></div></div>`;
 }
 
 /* ------------------------------------------------- how a course is graded */
@@ -6851,7 +6857,7 @@ const TOOL_CARDS = [
     ['optimise', 'wand', 'Optimiser', 'The best section mix for the week you want.', '!arrange', 'timetable-in-five-minutes'],
     ['finder', 'search', 'Course finder', 'Which courses still fit around your classes.', '!finder', 'timetable-in-five-minutes'],
     ['wallpaper', 'phone', 'Wallpaper', 'Your week as a phone, tablet or desktop background.', 'wallpaper'],
-    ['ask', 'chat', 'Ask an AI', 'Your term as a ready-made prompt for any assistant.', 'ask'],
+    ['ask', 'chat', 'Ask an AI', 'Connect Claude or ChatGPT to SUMods, or copy your term as a prompt.', 'ask'],
   ]],
 ];
 const toolGo = (to) => (to[0] === '!' ? `data-tool-open="${to.slice(1)}"` : `data-view="${to}"${to === 'courses' ? ' data-cat-group="programme"' : ''}`);
@@ -6981,6 +6987,7 @@ function bindTools() {
   $('#ask-body').addEventListener('click', async (e) => {
     const q = e.target.closest('[data-ask-q]');
     if (q) setAsk({ q: q.dataset.askQ }, `[data-ask-q="${q.dataset.askQ}"]`);
+    if (e.target.closest('#ask-url-copy')) toast(await copyText(MCP_URL) ? 'Address copied' : 'Could not copy: select the address and copy it yourself');
     if (e.target.closest('#ask-copy')) toast(await copyText($('#ask-text').value) ? 'Prompt copied' : 'Could not copy: select the text and copy it yourself');
   });
   $('#ask-body').addEventListener('change', (e) => { const { ask } = e.target.dataset; if (ask) setAsk({ [ask]: e.target.checked }, `[data-ask="${ask}"]`); });

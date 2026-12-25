@@ -2,3 +2,6 @@
 RewriteEngine On
 RewriteCond %{HTTPS} off
 RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]
+
+# https://sumods.com/mcp is the address AI assistants connect to (mcp.php).
+RewriteRule ^mcp/?$ mcp.php [L]

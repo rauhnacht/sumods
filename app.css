@@ -1444,6 +1444,9 @@ details.tool-card > summary { cursor: pointer; }
 .wall-prev.desktop svg { width: 100%; border-radius: 12px; }
 .wall-none { text-align: center; padding: 60px 20px; color: var(--ink-2); }
 .ask-qs { display: grid; gap: 8px; }
+.ask-url { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.ask-url .btn { text-decoration: none; }
+.ask-url .fd-input { flex: 1 1 220px; max-width: 360px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ask-text { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 320px; }
 
 .link-btn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }

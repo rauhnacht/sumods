@@ -83,3 +83,13 @@ jobs:
             **/node_modules/**
             **/dist/**
             **/tools/**
+
+      # /mcp needs PHP on the host. A warning, not a failure: the site itself is up either way.
+      - name: Check that the MCP server answers
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          body='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_term_dates","arguments":{}}}'
+          curl -sS --max-time 30 -o reply.json -w 'HTTP %{http_code} in %{time_total}s\n' -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d "$body" "${SITE_URL%/}/mcp" || true
+          head -c 600 reply.json || true; echo
+          grep -q 'today' reply.json || echo "::warning::The MCP server at /mcp did not answer. Does the hosting run PHP 7.2 or newer?"

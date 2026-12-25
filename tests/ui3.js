@@ -753,6 +753,7 @@ async function plansTest() {
   await p.click('.tabs [data-view="tools"]');
   await p.click('#tools-body [data-view="ask"]');
   check('five tabs, and a tool\'s page keeps More and Tools lit', await p.locator('.tabs button').count() === 5 && await p.textContent('.tabs [aria-selected="true"]') === 'More' && await p.textContent('#subnav [aria-current]') === 'Tools');
+  check('the address for assistants is there, with its guide', await p.inputValue('#ask-url') === 'https://sumods.com/mcp' && await p.locator('#ask-connect a[href="#guide/connect-an-assistant"]').count() === 1);
   check('the AI prompt carries the timetable and leaves grades out', /CS 201 .*Lecture/.test(await p.inputValue('#ask-text')) && !/CGPA:/.test(await p.inputValue('#ask-text')));
   await p.click('#brand'); await p.waitForTimeout(200);
   check('the brand opens the home page with stats', !(await p.isHidden('#view-home')) && /Courses/.test(await p.textContent('.home-stats')));
