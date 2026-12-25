@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated": "2026-12-25T05:57:44Z",
+ "updated": "2026-12-25T15:44:23Z",
  "il": "İstanbul",
  "ilce": "Tuzla",
  "source": "https://www.mgm.gov.tr/tahmin/il-ve-ilceler.aspx?il=İstanbul&ilce=Tuzla",
@@ -15,7 +15,7 @@
   },
   {
    "date": "2026-12-26",
-   "min": 8,
+   "min": 7,
    "max": 11,
    "code": "rain",
    "text": "Showers",
@@ -23,27 +23,35 @@
   },
   {
    "date": "2026-12-27",
-   "min": 8,
-   "max": 11,
+   "min": 7,
+   "max": 10,
    "code": "rain",
    "text": "Showers",
    "event": "SY"
   },
   {
    "date": "2026-12-28",
-   "min": 7,
-   "max": 10,
+   "min": 6,
+   "max": 9,
    "code": "rain",
    "text": "Rain",
    "event": "Y"
   },
   {
    "date": "2026-12-29",
-   "min": 7,
-   "max": 12,
+   "min": 6,
+   "max": 9,
    "code": "partly",
    "text": "Partly cloudy",
    "event": "PB"
+  },
+  {
+   "date": "2026-12-30",
+   "min": 5,
+   "max": 10,
+   "code": "partly",
+   "text": "Mostly clear",
+   "event": "AB"
   }
  ]
 }
