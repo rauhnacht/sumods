@@ -6,7 +6,7 @@ NUSMods has a page per module.
   /courses/                 every course in the term, grouped by subject (crawl hub)
   /courses/EE310/           EE 310: description, sections, times, rooms, CRNs, syllabus links
   /guides/, /guides/<slug>/  the guides in content/guides (see build_guides.py)
-  /privacy/                  content/privacy.md
+  /privacy/, /terms/         content/privacy.md, content/terms.md
   /sitemap.xml, /robots.txt
 
 Each page is plain HTML — no JavaScript needed to read it — and links into the app at
@@ -270,16 +270,19 @@ def guide_page(g: dict, base: str) -> str:
     return guide_shell(g["title"], g["description"], url, "../../", body)
 
 
-PRIVACY_UPDATED = "2026-12-26"      # change it with content/privacy.md
+TEXT_PAGES = [      # slug = content/<slug>.md; change the date with the text
+    ("privacy", "Privacy", "2026-12-26", "What SUMods keeps, what it sends and what its AI connector receives."),
+    ("terms", "Terms", "2026-12-26", "What to expect from SUMods and its AI connector, and how to use them."),
+]
 
 
-def privacy_page(base: str) -> str:
-    html, _ = build_guides.to_html((ROOT / "content" / "privacy.md").read_text(encoding="utf-8"))
-    body = f"""  <p class="crumb"><a href="../">SUMods</a> → Privacy</p>
-  <h1>Privacy</h1>
-  <p class="meta">Updated {PRIVACY_UPDATED}</p>
+def text_page(slug: str, title: str, updated: str, description: str, base: str) -> str:
+    html, _ = build_guides.to_html((ROOT / "content" / f"{slug}.md").read_text(encoding="utf-8"))
+    body = f"""  <p class="crumb"><a href="../">SUMods</a> → {title}</p>
+  <h1>{title}</h1>
+  <p class="meta">Updated {updated}</p>
   <article class="guide-body">{html}</article>"""
-    return guide_shell("Privacy", "What SUMods keeps, what it sends and what its AI connector receives.", f"{base}/privacy/", "../", body)
+    return guide_shell(title, description, f"{base}/{slug}/", "../", body)
 
 
 def guides_index(guides: list[dict], base: str) -> str:
@@ -409,9 +412,10 @@ def main():
         (guides_dir / g["slug"] / "index.html").write_text(guide_page(g, base), encoding="utf-8")
         urls.append(f'{base}/guides/{g["slug"]}/' if base else f'/guides/{g["slug"]}/')
 
-    (out / "privacy").mkdir(exist_ok=True)
-    (out / "privacy" / "index.html").write_text(privacy_page(base), encoding="utf-8")
-    urls.append(f"{base}/privacy/")
+    for page in TEXT_PAGES:
+        (out / page[0]).mkdir(exist_ok=True)
+        (out / page[0] / "index.html").write_text(text_page(*page, base), encoding="utf-8")
+        urls.append(f"{base}/{page[0]}/")
 
     today = dt.date.today().isoformat()
     sitemap = ["<?xml version='1.0' encoding='UTF-8'?>",

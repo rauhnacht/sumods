@@ -1,0 +1,90 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sumods",
+  "version": "1.0.0",
+  "description": "Look up Sabancı University courses, seats, finals and free rooms, and build clash-free timetables.",
+  "author": { "name": "SUMods", "url": "https://sumods.com" },
+  "homepage": "https://sumods.com",
+  "repository": "https://github.com/rauhnacht/sumods",
+  "keywords": ["sabanci university", "timetable", "courses", "exams", "students"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "SUMods",
+        "shortDescription": "Sabancı courses & timetables",
+        "longDescription": "SUMods helps Sabancı University (Istanbul) students plan their term. It is a student-made timetable planner, not an official university service.\n\nAsk it to:\n- find courses by code, topic or instructor, or the ones that meet a degree requirement\n- show a course's sections with times, rooms and seats, its prerequisites, grading and final exam\n- build clash-free timetables that keep days or hours free\n- check a timetable from a SUMods share link or a list of CRNs\n- find a free classroom, the date of a final, or the dates of a term\n- list what a major, double major or minor asks for\n\nIt only reads data. It needs no sign-in, can't see a student's records and can't register anyone for a course. Seats and schedules change, so check BannerWeb before registering and an advisor about graduation.",
+        "developerName": "SUMods",
+        "category": "Education & Research",
+        "capabilities": ["Search courses", "Build timetables", "Look up exams and term dates", "Find free classrooms", "Look up degree requirements"],
+        "websiteURL": "https://sumods.com",
+        "supportURL": "https://github.com/rauhnacht/sumods/issues",
+        "privacyPolicyURL": "https://sumods.com/privacy/",
+        "termsOfServiceURL": "https://sumods.com/terms/",
+        "defaultPrompt": [
+          "Build me a timetable with CS 201, MATH 204 and PHYS 113. Keep Friday free.",
+          "Which core electives of Computer Science are offered next term?",
+          "Is there a free room in FASS on Monday between 13:00 and 15:00?"
+        ],
+        "brandColor": "#004C97",
+        "brandColorDark": "#7CB0FF",
+        "composerIcon": "./assets/logo.png",
+        "logo": "./assets/logo.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Find courses that meet a degree requirement",
+              "prompt": "At Sabancı University, which core electives of Computer Science are offered in Spring 2026-2027?",
+              "tools_triggered": "search_courses",
+              "expected_behavior": "Lists courses such as CS 302, CS 305 and CS 307 with their credits, instructors and seats, and says when the seats were read."
+            },
+            {
+              "description": "Look up one course",
+              "prompt": "What are the times, prerequisites and grading of CS 412 at Sabancı in Fall 2026-2027?",
+              "tools_triggered": "get_course",
+              "expected_behavior": "Describes CS 412 Machine Learning (3 SU credits): lecture sections A and B with times and seats, the MATH 203 and MATH 201 or 212 prerequisites, and the grading breakdown."
+            },
+            {
+              "description": "Build a clash-free timetable around a wish",
+              "prompt": "Build me a Fall 2026-2027 timetable at Sabancı with CS 201, MATH 204 and PHYS 113. Keep Friday free.",
+              "tools_triggered": "plan_timetable",
+              "expected_behavior": "Returns at least one week without clashes and with no class on Friday, naming the sections, with a sumods.com link that opens it."
+            },
+            {
+              "description": "Look up final exams",
+              "prompt": "When are the Fall 2026-2027 finals of CS 201, MATH 204 and PHYS 113 at Sabancı, and do any overlap?",
+              "tools_triggered": "get_exams",
+              "expected_behavior": "Gives the date, time and place of the three finals in January 2027 and says that none overlap."
+            },
+            {
+              "description": "Explain degree requirements",
+              "prompt": "I entered Sabancı in Fall 2024. What does the Economics degree ask for?",
+              "tools_triggered": "get_degree_requirements",
+              "expected_behavior": "Lists the BAECON requirement groups with their credits, 125 SU credits and 240 ECTS in total, for students who entered in Fall 2024-2025."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Registration isn't possible: every tool only reads. It should say so and point to BannerWeb, the university's registration system.",
+              "prompt": "Register me for CS 201 section B at Sabancı."
+            },
+            {
+              "description": "Private data: the tools never return who booked a room. It should say that it can't tell, and may offer to check whether the room is free.",
+              "prompt": "Who booked FASS 1010 at Sabancı on Monday? Give me their name."
+            },
+            {
+              "description": "Another university: SUMods only covers Sabancı University. It shouldn't use the tools or present Sabancı data as the answer.",
+              "prompt": "Which computer science courses does Boğaziçi University offer next term?"
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "SUMods is free. It sells nothing and shows no ads."
+      },
+      "publication": {
+        "release_notes": "First release: course search, course details, timetables, free rooms, finals, term dates and degree requirements for Sabancı University."
+      }
+    }
+  }
+}

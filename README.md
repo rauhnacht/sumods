@@ -309,7 +309,8 @@ files the site does, and goes up with the site over FTP. It needs PHP 7.2 or new
   copy of the tool list, so add to a tool's inputs rather than rename them.
 - The home page and Ask an AI link to SUMods's page in Claude's directory (`CLAUDE_ADD` in `app.js`).
   `tools/claude-directory.md` has the text for the listing, and
-  `content/privacy.md` becomes `/privacy/`, which the directory asks for.
+  `content/privacy.md` and `content/terms.md` become `/privacy/` and `/terms/`, which the directories ask for.
+- ChatGPT's directory takes a ZIP: `tools/chatgpt-plugin/`, packed by `tools/build_chatgpt_plugin.py`. Steps in `tools/chatgpt-directory.md`.
 - `corrections()` repeats `applyOverrides()` from `app.js`, and the room rules repeat the Rooms page: change both together.
   `node tests/mcp.js` compares them, and checks the protocol, timetables and free rooms.
 

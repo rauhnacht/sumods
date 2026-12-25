@@ -19,6 +19,14 @@ The SUMods connector for Claude, ChatGPT and other assistants (`https://sumods.c
 
 Your assistant's own provider handles your conversation under its own privacy policy.
 
+In short:
+
+- **What we receive:** the lookup itself. No name, email, student number or account.
+- **Why:** to answer it, and nothing else.
+- **Who else gets it:** nobody. The company that hosts SUMods runs the server it passes through.
+- **How long we keep it:** we don't. The host's access logs follow the host's own schedule.
+- **Your choices:** leave out what you don't want to send, and disconnect SUMods in your assistant's settings at any time.
+
 ## People named on the site
 
 SUMods shows what the university publishes: instructors' names in the schedule and syllabi, and the names on room bookings. The connector never returns who booked a room. If you are named here and want something removed, open an issue as described below.
