@@ -281,6 +281,12 @@ async function rulesTest() {
     return { rules: out, notes: patched.notes || [], left };
   }, [entry, taken, opts]);
 
+  const odd = await p.evaluate(() => {
+    const page = (credits, note, totalCredits) => creditMismatch({ totalCredits, groups: [{ name: 'Required Courses', credits: 40 }, { name: 'Core Electives', credits, note }] });
+    return [page(27, 'Minimum 31 SU credits from the pool below.', 67), page(31, 'Minimum 31 SU credits from the pool below.', 71), page(21, 'Minimum 26 credits from the pool below.', 161), page(25, 'One should complete 25 SU credits, at least 9 credits of which', 65)];
+  });
+  check('a degree page whose table and text disagree gets a note, and only then', odd[0].length === 1 && /27 SU credits in its table but says 31.*total of 67/.test(odd[0][0]) && !odd[1].length && odd[2].length === 1 && !/adds up/.test(odd[2][0]) && !odd[3].length, JSON.stringify(odd));
+
   let r = await run('202402', ['MATH 201']);
   check('entered ≤ Spring 2024-25: "MATH 212, or MATH 201 + MATH 202" is open with only MATH 201', JSON.stringify(r.rules.required) === '["open:MATH 212, or MATH 201 + MATH 202"]', JSON.stringify(r.rules.required));
   check('…and carries its note', r.notes.length === 1 && /isn't required if you take MATH 201 and MATH 202/.test(r.notes[0]), JSON.stringify(r.notes));

@@ -25,7 +25,7 @@ Deploy first: the portal opens the documentation and privacy links.
 > - get_term_dates: registration, add/drop, finals and holidays
 > - get_degree_requirements: what a major, double major or minor asks for
 >
-> Good for choosing courses, planning a week, spotting exam clashes and finding a place to study. It never registers anyone or changes anything. Data comes from the university's public pages and is refreshed through the day. Not affiliated with Sabancı University.
+> Good for choosing courses, planning a week, spotting exam clashes and finding a place to study. It never registers anyone or changes anything. Data comes from the university's own pages: schedule, seats, exams, room bookings and degree requirements, plus how courses are graded from their syllabus pages. Not affiliated with Sabancı University.
 
 - Categories: Education (and Productivity)
 - Documentation: `https://sumods.com/guides/connect-an-assistant/`
@@ -45,7 +45,7 @@ Deploy first: the portal opens the documentation and privacy links.
 
 **Authentication** — no sign-in.
 
-**Data handling** — the server and its data files are our own. The data is collected from the university's public pages, without a partnership: say so if the form asks where it comes from. No health data, no sponsored content.
+**Data handling** — the server and its data files are our own. The data is collected from the university's pages, without a partnership. Everything is public except the syllabus pages, which need a sign-in: SUMods reads them with the account the university issued for it and keeps only the grading breakdown and rules. Say so under Additional notes. No health data, no sponsored content.
 
 **Test & launch** — confirm only after trying each of the eight tools once in Claude.
 

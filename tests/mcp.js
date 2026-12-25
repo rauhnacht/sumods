@@ -208,14 +208,15 @@ async function degrees(page) {
         const e = resolveEntry(file.entries, entry);
         if (!e) continue;
         const r = applyOverrides(e, p.code, entry, await loadOverrides());
-        out.push([p.code, entry, r.groups.map((g) => [g.name, (g.courses || []).map((s) => [].concat(s).join(' or ')).join(', '), (g.rules || []).map((x) => x.label).join('|')])]);
+        out.push([p.code, entry, r.groups.map((g) => [g.name, (g.courses || []).map((s) => [].concat(s).join(' or ')).join(', '), (g.rules || []).map((x) => x.label).join('|')]), [...new Set(r.notes || [])].sort().join('|')]);
       }
     }
     return out;
   });
   const bad = [];
-  await Promise.all(site.map(async ([code, entry, groups]) => {
+  await Promise.all(site.map(async ([code, entry, groups, notes]) => {
     const r = await call('get_degree_requirements', { program: code, entry_term: entry });
+    if ((r.notes || []).slice().sort().join('|') !== notes) bad.push(`${code} ${entry} notes: ${(r.notes || []).join('|')} / ${notes}`);
     groups.forEach(([name, courses, rules], i) => {
       const g = r.requirements[i];
       if (g.name !== name || (g.courses !== undefined && g.courses !== courses) || (g.courses === undefined && courses && !g.course_count) || (g.rules || []).join('|') !== rules) bad.push(`${code} ${entry} ${name}: ${(g.rules || []).join('|')} / ${rules}`);

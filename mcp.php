@@ -629,9 +629,20 @@ function programme($in, $entry) {
     return corrections($e, $hit['code'], $term) + ['code' => $hit['code'], 'name' => $hit['name'], 'entry' => $term];
 }
 
+/** The table and the text of a degree page asking for different credits; keep in step with creditMismatch() in app.js. */
+function creditMismatch($e) {
+    $sum = array_sum(array_column($e['groups'], 'credits')); $out = [];
+    foreach ($e['groups'] as $g) {
+        if (empty($g['credits']) || !preg_match('/^\s*Minimum (\d+)(?: SU)? credits/i', $g['note'] ?? '', $m) || $m[1] == $g['credits']) continue;
+        $out[] = "{$g['name']}: the university's degree page asks for {$g['credits']} SU credits in its table but says {$m[1]} in the text below it. SUMods uses the table"
+            . ($sum == ($e['totalCredits'] ?? null) ? ", which adds up to the page's total of $sum" : '') . '. Check with your advisor.';
+    }
+    return $out;
+}
+
 /** data/programs/overrides.json over the scraped page; keep in step with applyOverrides() in app.js. */
 function corrections($e, $code, $term) {
-    $base = $code === 'BSIE-DM' ? 'BSMS' : preg_replace('/-DM$/', '', $code); $notes = $e['notes'] ?? [];
+    $base = $code === 'BSIE-DM' ? 'BSMS' : preg_replace('/-DM$/', '', $code); $notes = array_merge($e['notes'] ?? [], creditMismatch($e));
     $all = array_filter(dataFile('programs/overrides')['overrides'] ?? [], function ($o) use ($base, $term) {
         $r = $o['entries'] ?? [];
         return ($o['program'] === '*' || in_array($base, (array) $o['program'], true)) && (!isset($r['from']) || $term >= $r['from']) && (!isset($r['to']) || $term <= $r['to']);

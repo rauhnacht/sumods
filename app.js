@@ -179,7 +179,20 @@ async function loadOverrides() {
   return App.overrides;
 }
 
+/** A degree page can ask for one number in its table and another in the text below it (BSCS core: 27 and 31).
+ * We follow the table and say so. Keep in step with creditMismatch() in mcp.php. */
+function creditMismatch(entry) {
+  const sum = (entry.groups || []).reduce((n, g) => n + (g.credits || 0), 0);
+  return (entry.groups || []).flatMap((g) => {
+    const m = /^\s*Minimum (\d+)(?: SU)? credits/i.exec(g.note || '');
+    if (!m || !g.credits || Number(m[1]) === g.credits) return [];
+    return [`${g.name}: the university's degree page asks for ${g.credits} SU credits in its table but says ${m[1]} in the text below it. SUMods uses the table${sum === entry.totalCredits ? `, which adds up to the page's total of ${sum}` : ''}. Check with your advisor.`];
+  });
+}
+
 function applyOverrides(entry, code, entryTerm, overrides) {
+  const mismatch = creditMismatch(entry);
+  if (mismatch.length) entry = { ...entry, notes: [...(entry.notes || []), ...mismatch] };
   const base = baseCode(code);
   const forProgram = (o) => o.program === '*' || o.program === base || (Array.isArray(o.program) && o.program.includes(base));
   const inRange = (o) => !o.entries || ((!o.entries.from || entryTerm >= o.entries.from) && (!o.entries.to || entryTerm <= o.entries.to));
