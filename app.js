@@ -6302,69 +6302,203 @@ function renderWallpaper() {
     <div class="wall-prev ${o.size}">${svg || '<div class="wall-none"><p>Add courses to your timetable first.</p><button type="button" class="btn primary" data-view="timetable">Open the timetable</button></div>'}</div></div>`;
 }
 
-/* Ask an AI: a plain-text prompt with the student's own term in it, to paste into any assistant. Nothing is sent from here. */
+/* Ask an AI: connecting an assistant to SUMods (mcp.php), with a sample chat and the steps for each assistant. */
 
-const ASK_QUESTIONS = [
-  ['next', 'What should I take next term?', 'Suggest which courses I should take next term. Respect the prerequisites and the requirements I still have to fill, keep the workload balanced, and explain each pick in one line.'],
-  ['week', 'How do I make this week easier?', 'Look at my weekly timetable and point out the hard parts: long days, gaps, back-to-back classes in different buildings. Then suggest a study routine that fits around it.'],
-  ['minor', 'Which minor suits me?', 'Based on the courses I have taken and planned, which minors or double majors at Sabancı University are closest to what I already have, and why?'],
-  ['finals', 'Help me plan for finals', 'Make me a study plan for my finals, starting from today, that spreads the work by exam date and credits.'],
-];
+const MCP_URL = 'https://sumods.com/mcp';
+// opens Claude's own "Add custom connector" window with the name and address filled in; swap for the directory page once listed
+const CLAUDE_ADD = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=SUMods&connectorUrl=${encodeURIComponent(MCP_URL)}`;
+const CHATGPT_ADD = 'https://chatgpt.com/plugins';
+const ASSISTANTS = {
+  // marks from simple-icons (CC0); the names and marks belong to their owners
+  claude: { name: 'Claude', mark: 'm4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z' },
+  chatgpt: { name: 'ChatGPT', mark: 'M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z' },
+};
+const aiMark = (id) => `<svg class="ai-mark ${id}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${ASSISTANTS[id].mark}"/></svg>`;
 
-function askText() {
-  const a = { q: 'next', table: true, plan: true, needs: true, grades: false, ...(store.prefs.ask || {}) };
-  const out = [`I'm a student at Sabancı University in Istanbul. ${(ASK_QUESTIONS.find(([k]) => k === a.q) || ASK_QUESTIONS[0])[2]}`];
-  const major = activePrograms().map((p) => p.name).concat(minorPrograms().map((p) => `${minorLabel(p.name)} minor`));
-  if (major.length) out.push(`Programme: ${major.join(' + ')}`);
-  if (a.table && tt().order.length) {
-    const lines = tt().order.map((code) => App.idx.byCode.get(code)).filter(Boolean).map((c) => {
-      const secs = c.components.map((comp) => App.idx.byCrn.get(entry(c.code).sel[comp.type])).filter(Boolean);
-      const when = secs.map((s) => `${s.component.label || 'Class'} ${s.meetings.map((m) => `${DAYS[m.day]} ${hhmm(m.start)}-${hhmm(m.end)}${m.place ? ` ${m.place}` : ''}`).join(', ') || 'no fixed time'}`).join('; ');
-      return `- ${c.code} ${c.title} (${creditText(c.credits, ectsOf(c.code))}): ${when}`;
-    });
-    out.push(`My timetable, ${App.idx.name}:\n${lines.join('\n')}`);
-  }
-  if (a.q === 'finals') {
-    const finals = examPlan().rows || [];
-    if (finals.length) out.push(`My finals:\n${finals.map(({ exam, sec }) => `- ${sec.course.code}: ${exam.date}${exam.start === null ? '' : ` ${hhmm(exam.start)}`}`).join('\n')}`);
-  }
-  if (a.plan) {
-    const terms = planState().terms.filter((t) => t.courses.length).map((t) => `- ${termLabel(t.id)}: ${t.courses.map((c) => `${c.code}${a.grades && c.grade ? ` (${c.grade})` : ''}`).join(', ')}`);
-    if (terms.length) out.push(`My degree plan, term by term:\n${terms.join('\n')}`);
-  }
-  if (a.grades) { const g = gpaOf(allPlanned()); if (g) out.push(`CGPA: ${g.gpa.toFixed(2)} over ${g.credits} SU credits`); }
-  if (a.needs) {
-    [...activePrograms(), ...minorPrograms()].forEach((p) => {
-      const lines = requirementProgress(p).filter((x) => !x.group.untracked).map((x) => {
-        const got = x.target ? `${Math.round(x.doneCredits * 10) / 10} of ${x.target} ${x.unit === 'ECTS' ? 'ECTS' : 'SU'}` : `${x.matches.length}${x.targetCount ? ` of ${x.targetCount}` : ''} courses`;
-        return `- ${x.group.name}: ${got}${x.missing.length && x.missing.length <= 15 ? `; left: ${x.missing.join(', ')}` : ''}`;
-      });
-      out.push(`Requirements of ${p.name}, with what I have taken or planned:\n${lines.join('\n')}`);
-    });
-  }
-  out.push('Course codes are Sabancı\'s own. If you are not sure a course exists or is offered, say so and tell me to check it.');
-  return out.join('\n\n');
+/** The first way to take these courses without a clash and with Fridays free, as grid blocks; null when there is none. */
+function sampleWeek(codes) {
+  const slots = codes.flatMap((code) => { const course = App.idx.byCode.get(code); return course ? course.components.map((comp) => ({ course, comp })) : []; });
+  if (new Set(slots.map((x) => x.course.code)).size < codes.length) return null;
+  let tries = 0;
+  const place = (i, blocks, lecture) => {
+    if (i === slots.length) return blocks;
+    const { course, comp } = slots[i];
+    for (const sec of comp.type ? compatibleSections(course, comp, lecture) : comp.sections) {
+      if (++tries > 4000) return null;
+      if (!sec.meetings.length || sec.meetings.some((m) => m.day > 3 || m.end > 18 * 60 + 40 || blocks.some((o) => o.day === m.day && overlapMinutes(o, m) > 0))) continue;
+      const got = place(i + 1, blocks.concat(sec.meetings.map((m) => ({ day: m.day, start: m.start, end: m.end, code: course.code, color: codes.indexOf(course.code) }))), comp.type ? lecture : sec);
+      if (got) return got;
+    }
+    return null;
+  };
+  return place(0, [], null);
 }
 
-const MCP_URL = 'https://sumods.com/mcp';      // mcp.php
+function weekMini(blocks) {
+  const from = Math.min(...blocks.map((b) => b.start)), span = Math.max(...blocks.map((b) => b.end)) - from;
+  return `<span class="ai-week">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((d, i) => `<span><i>${d}</i><span>${blocks.filter((b) => b.day === i)
+    .map((b) => `<u class="k${b.color}" style="top:${(b.start - from) / span * 100}%;height:${(b.end - b.start) / span * 100}%">${esc(b.code)}</u>`).join('')}</span></span>`).join('')}</span>`;
+}
+
+/** What the sample chat says: questions and the answers this term's data gives. */
+function sampleChat() {
+  if (App.askChat && App.askChat.idx === App.idx && App.askChat.exams === App.exams) return App.askChat.list;
+  const list = [];
+  const c = App.idx.byCode.get('CS 201') || App.idx.courses.find((x) => x.components.some((k) => !k.type && k.sections.some((y) => y.meetings.length)));
+  const lec = c && (c.components.find((k) => !k.type) || c.components[0]).sections.filter((x) => x.meetings.length);
+  if (lec && lec.length) {
+    list.push({ q: `When is ${c.code}?`, tool: 'get_course', a: `<b>${esc(c.title)}</b>, ${lec.length} lecture section${lec.length === 1 ? '' : 's'} in ${esc(App.idx.name)}.`
+      + lec.slice(0, 2).map((x) => `<br>${esc(x.group)}: ${esc(x.meetings.map((m) => `${DAYS[m.day]} ${hhmm(m.start)}–${hhmm(m.end)}`).join(', '))}`).join('') });
+  }
+  const sets = [['CS 201', 'MATH 204', 'PHYS 113', 'HUM 201'], ['CS 201', 'PHYS 113', 'ENS 211', 'HUM 201'], ['CS 201', 'PHYS 113', 'HIST 191'], ['MATH 101', 'NS 101', 'SPS 101']];
+  const codes = sets.find((x) => sampleWeek(x));
+  if (codes) list.push({ q: `Build my week with ${codes.slice(0, -1).join(', ')} and ${codes[codes.length - 1]}. Keep Friday free.`, tool: 'plan_timetable', a: `This one has no clashes, and Friday is free.${weekMini(sampleWeek(codes))}` });
+  const finals = (codes || []).map((code) => (App.exams && App.exams.byCode.get(code) || [])[0]).filter((x) => x && x.date);
+  if (codes && finals.length === codes.length) {
+    list.push({ q: 'And the finals?', tool: 'get_exams', a: finals.map((x, i) => `${esc(codes[i])}: ${esc(shortDate(x.date))}${x.start === null || x.start === undefined ? '' : `, ${hhmm(x.start)}`}`).join('<br>') });
+  }
+  App.askChat = { idx: App.idx, exams: App.exams, list };
+  return list;
+}
+
+const chatUsed = (tool) => `<p class="ai-used">${aiMark('claude')}${aiMark('chatgpt')}<span>Used SUMods: ${tool}</span></p>`;
+const chatHTML = (list) => list.map((x) => `<p class="ai-me">${esc(x.q)}</p>${chatUsed(x.tool)}<div class="ai-a">${x.a}</div>`).join('');
+
+/** Name, buttons and the chat that types itself. On the home page and on top of Ask an AI. */
+function askCard(home) {
+  const chat = sampleChat();
+  return `<section class="ai-card card">
+    <div class="ai-copy"><h2>Ask Claude or ChatGPT about Sabancı</h2>
+      <p>Add SUMods once. Your assistant then looks up courses, seats, finals and free rooms itself, and builds a timetable you can open here.</p>
+      <div class="ai-add"><a class="btn big primary" href="${esc(CLAUDE_ADD)}" target="_blank" rel="noopener">${aiMark('claude')} Add to Claude</a>
+        <button type="button" class="btn big" data-ai-steps="chatgpt">${aiMark('chatgpt')} Add to ChatGPT</button></div>
+      <p class="ai-fine">No sign-in at SUMods, and it can't see your timetable or grades.${home ? ' <button type="button" class="link-btn" data-ai-steps="claude">See the steps</button>' : ''}</p></div>
+    ${chat.length ? `<div class="ai-demo"><p class="sr-only">A sample chat. ${chat.map((x) => esc(x.q)).join(' ')} The assistant answers each from SUMods.</p>
+      <div class="ai-log" aria-hidden="true"></div>
+      <div class="ai-box" aria-hidden="true"><span></span><i>${icon('chevron')}</i></div>
+      <button type="button" class="ai-pause" data-ai-pause></button></div>` : ''}</section>`;
+}
+
+const calmMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+/** Types the sample chat into the card inside `host`, over and over, until the card goes away. */
+async function playChat(host) {
+  const demo = host.querySelector('.ai-demo');
+  if (!demo) return;
+  const log = demo.querySelector('.ai-log'), box = demo.querySelector('.ai-box span'), btn = demo.querySelector('.ai-pause');
+  const chat = sampleChat();
+  const label = () => { btn.textContent = App.aiPaused ? 'Play' : 'Pause'; btn.setAttribute('aria-label', `${App.aiPaused ? 'Play' : 'Pause'} the animations`); };
+  label();
+  if (calmMotion()) { btn.hidden = true; log.innerHTML = chatHTML(chat); return; }
+  // gone when the page was drawn again or left; both start a new one when they come back
+  const alive = () => demo.isConnected && demo.offsetParent;
+  const wait = async (ms) => {
+    await new Promise((r) => setTimeout(r, ms));
+    while (App.aiPaused && alive()) await new Promise((r) => setTimeout(r, 200));
+    return alive();
+  };
+  for (;;) {
+    log.innerHTML = '';
+    for (const x of chat) {
+      if (!await wait(900)) return;
+      for (let i = 1; i <= x.q.length; i += 1) { box.textContent = x.q.slice(0, i); if (!await wait(34)) return; }
+      if (!await wait(420)) return;
+      box.textContent = '';
+      log.insertAdjacentHTML('beforeend', `<p class="ai-me">${esc(x.q)}</p>`);
+      if (!await wait(450)) return;
+      log.insertAdjacentHTML('beforeend', chatUsed(x.tool));
+      if (!await wait(800)) return;
+      log.insertAdjacentHTML('beforeend', `<div class="ai-a">${x.a}</div>`);
+      if (!await wait(2600)) return;
+    }
+    if (!await wait(3000)) return;
+  }
+}
+
+/* The steps, each with a drawing of what to press. The drawings are ours: Claude and ChatGPT look different and change now and then,
+   so only the words on their buttons are theirs. */
+const HAND = '<svg class="ai-hand" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5l9.5 7-4.3.6 2.4 4.6-1.9 1-2.4-4.6L3 13.2z"/></svg>';
+const press = (text, cls = '') => `<span class="ai-press ${cls}">${text}${HAND}</span>`;
+const field = (label, value, after = '') => `<label>${label}</label><span class="ai-field"><b>${value}</b>${after}</span>`;
+const AI_STEPS = {
+  claude: { go: ['Add to Claude', CLAUDE_ADD], steps: [
+    ['Press Add to Claude', 'It opens Claude with the name and address filled in. Sign in there first if it asks.',
+      () => `<h4>SUMods</h4><p>Courses, seats, finals and free rooms at Sabancı.</p>${press(`${aiMark('claude')} Add to Claude`, 'main')}`],
+    ['Check the address, then Continue', 'It should be sumods.com/mcp. Claude notes that a link filled it in.',
+      () => `<h4>Add custom connector</h4>${field('Name', 'SUMods')}${field('Remote MCP server URL', MCP_URL)}${press('Continue', 'main')}`],
+    ['Keep No sign-in, then Add', 'SUMods has no accounts. The window can look a little different from this.',
+      () => `<h4>Sign-in</h4><ul class="ai-opts"><li>Sign in now</li><li>API key</li><li class="on">No sign-in</li></ul>${press('Add', 'main')}`],
+    ['Turn it on in a chat', 'Open + → Connectors and switch SUMods on. Then ask.',
+      () => `<ul class="ai-menu"><li>Add files</li><li class="on">Connectors</li></ul><div class="ai-row">SUMods ${press('<i class="ai-sw"></i>', 'bare')}</div><div class="ai-chatbox"><b>+</b> Which core electives still have seats?</div>`],
+  ] },
+  chatgpt: { go: ['Open ChatGPT Plugins', CHATGPT_ADD], steps: [
+    ['Open Plugins and press +', 'On the web, not in the app. Then choose Add custom MCP server.',
+      () => `<h4>Plugins</h4><div class="ai-row">Your plugins <b class="ai-plus">+</b></div>${press('Add custom MCP server')}`],
+    ['Paste the address', 'Give it a name, and put the address under Connection.',
+      () => `<h4>Add custom MCP server</h4>${field('Name', 'SUMods')}${field('Connection', MCP_URL, HAND)}`],
+    ['No authentication, then create it', 'Pick No authentication, read and tick the warning, then choose Create as a plugin.',
+      () => `${field('Authentication', 'No authentication')}<p class="ai-tick"><i></i> I understand and want to continue</p>${press('Create as a plugin', 'main')}`],
+    ['Install it, then type @', 'Install the plugin. In a new chat, type @ and pick SUMods.',
+      () => `<div class="ai-row">SUMods ${press('Install')}</div><div class="ai-chatbox"><b class="ai-at">@SUMods</b> When is my CS 201 final?</div>`],
+  ] },
+};
+
+const askFor = () => (App.askFor === 'chatgpt' ? 'chatgpt' : 'claude');
+
+function stepsHTML() {
+  const id = askFor(), { steps, go } = AI_STEPS[id], at = App.askStep || 0;
+  return `<div class="ai-steps-head"><h3>How to connect</h3><div class="seg" role="group" aria-label="Assistant">${Object.keys(ASSISTANTS).map((k) =>
+    `<button type="button" data-ai-for="${k}" aria-pressed="${k === id}">${aiMark(k)} ${ASSISTANTS[k].name}</button>`).join('')}</div></div>
+    <div class="ai-guide"><div><ol>${steps.map(([t, s], i) => `<li><button type="button" data-ai-step="${i}"${i === at ? ' aria-current="step"' : ''}><b>${esc(t)}</b><span>${esc(s)}</span></button></li>`).join('')}</ol>
+      <a class="btn primary" href="${esc(go[1])}" target="_blank" rel="noopener">${aiMark(id)} ${go[0]}</a></div>
+      <div class="ai-window" aria-hidden="true"><div class="ai-bar"><i></i><i></i><i></i><span>${aiMark(id)} ${ASSISTANTS[id].name}</span></div><div class="ai-scene">${steps[at][2]()}</div></div></div>
+    <p class="ai-fine">${id === 'claude' ? 'Works on every Claude plan; the free one allows a single custom connector. On a Team or Enterprise plan an owner adds it.'
+    : 'If you don\'t see Add custom MCP server, your plan doesn\'t have it: OpenAI lists Business, Enterprise and Edu.'}</p>`;
+}
+
+function renderSteps(focus) {
+  const host = $('#ask-steps');
+  if (!host) return;
+  host.innerHTML = stepsHTML();
+  if (focus) $(focus).focus({ preventScroll: true });
+}
+
+function startSteps() {
+  clearInterval(App.askTimer);
+  if (calmMotion()) return;
+  App.askTimer = setInterval(() => {
+    const host = $('#ask-steps');
+    if (store.view !== 'ask' || !host) { clearInterval(App.askTimer); return; }
+    if (App.aiPaused || host.matches(':hover') || host.contains(document.activeElement)) return;
+    App.askStep = ((App.askStep || 0) + 1) % AI_STEPS[askFor()].steps.length;
+    renderSteps();
+  }, 5000);
+}
 
 function renderAsk() {
   const host = $('#ask-body');
-  const a = { q: 'next', table: true, plan: true, needs: true, grades: false, ...(store.prefs.ask || {}) };
-  const row = (key, label, hint) => `<label class="set-row"><span>${esc(label)}${hint ? `<small class="set-hint">${esc(hint)}</small>` : ''}</span><input type="checkbox" class="switch" role="switch" data-ask="${key}"${a[key] ? ' checked' : ''}></label>`;
-  host.innerHTML = `${pageHead('Ask an AI', 'Connect your assistant so it can look things up here, or copy your own term into it as a prompt.')}
-    <div class="card tool-card" id="ask-connect"><h3 class="look-h">Connect your assistant</h3>
-      <p class="cat-sub">Add this address to Claude, ChatGPT, Gemini or another assistant that takes MCP servers. It can then check courses, seats, exams and free rooms itself, and build a timetable for you to open here.</p>
-      <div class="ask-url"><input class="fd-input" id="ask-url" readonly value="${MCP_URL}" aria-label="Address of the SUMods MCP server"><button type="button" class="btn primary" id="ask-url-copy">${icon('copy')} Copy</button><a class="btn" href="#guide/connect-an-assistant">How to connect</a></div>
-      <p class="cat-sub">It only reads what SUMods already shows. It can't see your timetable, plan or grades unless you give them to the assistant. Some plans and countries don't have this yet; the prompt below works everywhere.</p></div>
-    <div class="gpa-layout"><div class="card tool-card">
-      <h3 class="look-h">Or copy a prompt</h3>
-      <div class="ask-qs">${ASK_QUESTIONS.map(([k, label]) => `<button type="button" class="tile" data-ask-q="${k}" aria-pressed="${a.q === k}"><b>${esc(label)}</b></button>`).join('')}</div>
-      <h3 class="look-h" style="margin-top:16px">Include</h3>
-      <div class="look-rows">${row('table', 'This term\'s timetable')}${row('plan', 'Degree plan')}${row('needs', 'Requirements left')}${row('grades', 'Grades and CGPA', 'Off unless you want to share them')}</div></div>
-    <div class="card tool-card"><h3 class="look-h">The prompt</h3><textarea class="paste ask-text" id="ask-text" rows="18" aria-label="The prompt">${esc(askText())}</textarea>
-      <div class="set-actions"><button type="button" class="btn primary" id="ask-copy">${icon('copy')} Copy</button></div>
-      <p class="cat-sub">SUMods sends it nowhere: you copy it, and you can edit it first. AI assistants get course rules wrong: check what they say against Programmes and BannerWeb.</p></div></div>`;
+  host.innerHTML = `${askCard(false)}
+    <section class="card ai-steps" id="ask-steps">${stepsHTML()}</section>
+    <section class="card tool-card" id="ask-connect"><h3 class="look-h">Another assistant?</h3>
+      <p class="cat-sub">Any app that takes a remote MCP server works with this address, without a key.</p>
+      <div class="ask-url"><input class="fd-input" id="ask-url" readonly value="${MCP_URL}" aria-label="Address of the SUMods MCP server"><button type="button" class="btn" id="ask-url-copy">${icon('copy')} Copy</button><a class="btn" href="#guide/connect-an-assistant">Read the guide</a></div>
+      <p class="cat-sub">It only reads what SUMods already shows. Assistants still make mistakes, so check seats on BannerWeb before you register.</p></section>`;
+  playChat(host);
+  startSteps();
+}
+
+/** The buttons shared by the home page's card and Ask an AI. */
+function onAskClick(e) {
+  if (e.target.closest('[data-ai-pause]')) {
+    App.aiPaused = !App.aiPaused;
+    const b = e.target.closest('[data-ai-pause]');
+    b.textContent = App.aiPaused ? 'Play' : 'Pause'; b.setAttribute('aria-label', `${b.textContent} the animations`);
+  }
+  const to = e.target.closest('[data-ai-steps]');
+  if (!to) return;
+  App.askFor = to.dataset.aiSteps; App.askStep = 0;
+  if (store.view !== 'ask') setView('ask'); else renderSteps();
+  $('#ask-steps').scrollIntoView({ behavior: calmMotion() ? 'auto' : 'smooth', block: 'center' });
 }
 
 /* ------------------------------------------------- how a course is graded */
@@ -6857,7 +6991,7 @@ const TOOL_CARDS = [
     ['optimise', 'wand', 'Optimiser', 'The best section mix for the week you want.', '!arrange', 'timetable-in-five-minutes'],
     ['finder', 'search', 'Course finder', 'Which courses still fit around your classes.', '!finder', 'timetable-in-five-minutes'],
     ['wallpaper', 'phone', 'Wallpaper', 'Your week as a phone, tablet or desktop background.', 'wallpaper'],
-    ['ask', 'chat', 'Ask an AI', 'Connect Claude, ChatGPT or Gemini to SUMods, or copy your term as a prompt.', 'ask'],
+    ['ask', 'chat', 'Ask an AI', 'Connect Claude or ChatGPT to SUMods and ask about courses, seats and finals.', 'ask'],
   ]],
 ];
 const toolGo = (to) => (to[0] === '!' ? `data-tool-open="${to.slice(1)}"` : `data-view="${to}"${to === 'courses' ? ' data-cat-group="programme"' : ''}`);
@@ -6872,7 +7006,7 @@ function toolDrawing(kind) {
   if (kind === 'programmes') return `<table class="td-table"><tr><th></th><th>CS</th><th>EE</th><th>IE</th></tr>${['Required', 'Core', 'Area'].map((n, r) => `<tr><td>${n}</td>${[0, 1, 3].map((c, k) => `<td><u class="c${c}" style="width:${[[92, 78, 70], [58, 66, 48], [30, 36, 44]][r][k]}%"></u></td>`).join('')}</tr>`).join('')}</table>`;
   if (kind === 'optimise') return `<div class="td-pair">${week([[0, 4, 18, 0], [1, 40, 26, 1], [2, 74, 20, 3], [3, 8, 22, 4], [4, 60, 18, 0]])}<span class="td-to">${icon('chevron')}</span>${week([[0, 22, 26, 1], [0, 52, 18, 0], [1, 22, 22, 4], [2, 30, 18, 0], [2, 52, 20, 3]])}</div>`;
   if (kind === 'finder') return `<div class="td-find"><span>${icon('search')} Fits Tue and Thu, no prerequisites</span>${[['A course that fits', 3], ['Another one', 4]].map(([t, c]) => `<div><u class="c${c}"></u>${t}<i>fits</i></div>`).join('')}</div>`;
-  if (kind === 'ask') return `<div class="td-chat"><p class="me">What should I take next term?</p><p>You have two core electives left. These fit your prerequisites…</p></div>`;
+  if (kind === 'ask') return `<div class="td-chat"><p class="me">Is a room free in FASS at 13:00?</p><p>Yes. These stay free until the end of the day…</p></div>`;
   // the wallpaper shows the week you have (or the home page's sample)
   const { blocks } = homeBlocks();
   const seen = blocks.filter((b) => b.day < 5), from = Math.min(...seen.map((b) => b.start)), span = Math.max(...seen.map((b) => b.end)) - from;
@@ -6983,14 +7117,13 @@ function bindTools() {
     if (e.target.closest('#wall-save')) { const w = wallOptions(); savePicture(wallpaperSVG(), `sumods-${store.term}-${w.size}`, w.scale); }
   });
   // ask an AI
-  const setAsk = (patch, sel) => { store.prefs.ask = { ...(store.prefs.ask || {}), ...patch }; save(); renderAsk(); $(sel).focus({ preventScroll: true }); };
   $('#ask-body').addEventListener('click', async (e) => {
-    const q = e.target.closest('[data-ask-q]');
-    if (q) setAsk({ q: q.dataset.askQ }, `[data-ask-q="${q.dataset.askQ}"]`);
+    onAskClick(e);
+    const who = e.target.closest('[data-ai-for]'), step = e.target.closest('[data-ai-step]');
+    if (who) { App.askFor = who.dataset.aiFor; App.askStep = 0; renderSteps(`[data-ai-for="${App.askFor}"]`); }
+    if (step) { App.askStep = Number(step.dataset.aiStep); renderSteps(`[data-ai-step="${App.askStep}"]`); }
     if (e.target.closest('#ask-url-copy')) toast(await copyText(MCP_URL) ? 'Address copied' : 'Could not copy: select the address and copy it yourself');
-    if (e.target.closest('#ask-copy')) toast(await copyText($('#ask-text').value) ? 'Prompt copied' : 'Could not copy: select the text and copy it yourself');
   });
-  $('#ask-body').addEventListener('change', (e) => { const { ask } = e.target.dataset; if (ask) setAsk({ [ask]: e.target.checked }, `[data-ask="${ask}"]`); });
 }
 
 /* --------------------------------------------------------------------- guides */
@@ -7242,6 +7375,7 @@ function renderHome() {
         <div id="home-grid"></div>
       </div>
     </section>
+    ${askCard(true)}
     <h2 class="home-h2">Tell it how you like your week</h2>
     <section class="home-tour-wrap"><div class="tour-intro">
         <p>The optimiser goes through every section combination of your courses and ranks the weeks that fit what you ask for. A few of the things it can do:</p>
@@ -7254,12 +7388,13 @@ function renderHome() {
     <h2 class="home-h2">Everything for the term</h2>
     <section class="home-feats">${HOME_FEATURES.map(([view, ic, title, text]) => `<button type="button" class="home-feat" data-go="${view}"${title === 'Optimiser' ? ' data-open="arrange"' : ''}>
       <span class="home-ic">${icon(ic)}</span><b>${esc(title)}</b><span>${esc(text)}</span></button>`).join('')}</section>
-    <p class="home-foot">Course data from Sabancı University's public BannerWeb pages · not affiliated with Sabancı University
+    <p class="home-foot">Course data from Sabancı University's public BannerWeb pages · not affiliated with Sabancı University · <a href="https://sumods.com/privacy/">Privacy</a>
       <span class="credits">made by egetarik and claude<br>❤️ tuuulin</span></p>`;
   const grid = $('#home-grid');
   renderGrid(grid, homeBlocks().blocks, { orientation: 'v' });
   renderTour(App.tourAt || 0);
   startTour();
+  playChat(host);
 }
 
 /* The site's sections. Each tab opens its section's first page; the others are sub-tabs under the bar (and in the
@@ -7756,6 +7891,7 @@ function bindEvents() {
   };
   $('#guides-body').addEventListener('click', onGuideClick);
   $('#home-body').addEventListener('click', onGuideClick);
+  $('#home-body').addEventListener('click', onAskClick);
   $('#home-body').addEventListener('click', (e) => {
     const step = e.target.closest('[data-tour]'), to = e.target.closest('[data-tour-to]');
     if (step) renderTour(App.tourAt + Number(step.dataset.tour));

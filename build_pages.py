@@ -6,6 +6,7 @@ NUSMods has a page per module.
   /courses/                 every course in the term, grouped by subject (crawl hub)
   /courses/EE310/           EE 310: description, sections, times, rooms, CRNs, syllabus links
   /guides/, /guides/<slug>/  the guides in content/guides (see build_guides.py)
+  /privacy/                  content/privacy.md
   /sitemap.xml, /robots.txt
 
 Each page is plain HTML — no JavaScript needed to read it — and links into the app at
@@ -269,6 +270,18 @@ def guide_page(g: dict, base: str) -> str:
     return guide_shell(g["title"], g["description"], url, "../../", body)
 
 
+PRIVACY_UPDATED = "2026-12-26"      # change it with content/privacy.md
+
+
+def privacy_page(base: str) -> str:
+    html, _ = build_guides.to_html((ROOT / "content" / "privacy.md").read_text(encoding="utf-8"))
+    body = f"""  <p class="crumb"><a href="../">SUMods</a> → Privacy</p>
+  <h1>Privacy</h1>
+  <p class="meta">Updated {PRIVACY_UPDATED}</p>
+  <article class="guide-body">{html}</article>"""
+    return guide_shell("Privacy", "What SUMods keeps, what it sends and what its AI connector receives.", f"{base}/privacy/", "../", body)
+
+
 def guides_index(guides: list[dict], base: str) -> str:
     url = f"{base}/guides/" if base else "/guides/"
     items = "".join(f'<li><a href="{e(g["slug"])}/"><b>{e(g["title"])}</b><span>{e(g["description"])}</span></a></li>' for g in guides)
@@ -395,6 +408,10 @@ def main():
         (guides_dir / g["slug"]).mkdir(exist_ok=True)
         (guides_dir / g["slug"] / "index.html").write_text(guide_page(g, base), encoding="utf-8")
         urls.append(f'{base}/guides/{g["slug"]}/' if base else f'/guides/{g["slug"]}/')
+
+    (out / "privacy").mkdir(exist_ok=True)
+    (out / "privacy" / "index.html").write_text(privacy_page(base), encoding="utf-8")
+    urls.append(f"{base}/privacy/")
 
     today = dt.date.today().isoformat()
     sitemap = ["<?xml version='1.0' encoding='UTF-8'?>",
