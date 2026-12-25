@@ -178,12 +178,12 @@
   },
   {
    "slug": "connect-an-assistant",
-   "title": "Connect SUMods to Claude or ChatGPT",
+   "title": "Connect SUMods to Claude, ChatGPT or Gemini",
    "description": "Let your AI assistant look up Sabancı courses, seats, exams and free rooms, and build a timetable you can open in SUMods.",
    "updated": "2026-12-25",
    "order": 7,
    "tag": "AI",
-   "minutes": 1,
+   "minutes": 2,
    "toc": [
     {
      "id": "claude",
@@ -194,8 +194,12 @@
      "text": "ChatGPT"
     },
     {
-     "id": "other-assistants",
-     "text": "Other assistants"
+     "id": "gemini",
+     "text": "Gemini"
+    },
+    {
+     "id": "if-yours-can-t-connect",
+     "text": "If yours can't connect"
     },
     {
      "id": "things-to-ask",
@@ -206,7 +210,7 @@
      "text": "What it can and can't see"
     }
    ],
-   "html": "<p>AI assistants don't know this term's schedule, so they guess. Connect yours to SUMods and it can look things up instead. There is no account and nothing to install; you add one address:</p>\n<p><code>https://sumods.com/mcp</code></p>\n<h2 id=\"claude\">Claude</h2>\n<ol><li>Open <a href=\"https://claude.ai/customize/connectors\" rel=\"noopener\" target=\"_blank\">Connectors</a> on the web.</li><li>Choose <strong>+ Add</strong>, then <strong>Add custom connector</strong>.</li><li>Paste the address and choose <strong>Continue</strong>. For the sign-in method, pick <strong>No sign-in</strong>.</li><li>Choose <strong>Add</strong>.</li></ol>\n<p>In a chat, turn SUMods on under <strong>+ → Connectors</strong>. The free plan allows one custom connector. On a Team or Enterprise plan, an owner has to add it first.</p>\n<h2 id=\"chatgpt\">ChatGPT</h2>\n<p>On the web, open <strong>Plugins</strong>, choose <strong>+</strong>, then <strong>Add custom MCP server</strong>. Paste the address and pick <strong>No authentication</strong>. ChatGPT moves this menu now and then, and not every plan has it.</p>\n<h2 id=\"other-assistants\">Other assistants</h2>\n<p>Any app that takes a remote MCP server works: give it the address, with no key.</p>\n<h2 id=\"things-to-ask\">Things to ask</h2>\n<ul><li>\"Which core electives of Computer Science are open next term, and which still have seats?\"</li><li>\"Build me a timetable for next term with CS 204, MATH 204 and PHYS 113. Keep Fridays free and nothing before 10:00.\"</li><li>\"Is there a free room in FASS tomorrow between 13:00 and 15:00?\"</li><li>\"When are the finals of CS 201 and MATH 203?\"</li><li>\"I entered in Fall 2024. What does the Economics degree ask for?\"</li></ul>\n<p>When it builds a timetable, it gives you a link that opens it in SUMods. To ask about a timetable you already have, copy its link with <strong>Share</strong> on the Timetable page and paste it into the chat.</p>\n<h2 id=\"what-it-can-and-can-t-see\">What it can and can't see</h2>\n<p>The connection only reads what SUMods already shows to everyone. It can't see the timetable, plan or grades in your browser; the assistant knows only what you tell it. It can't register you for a course either.</p>\n<p>Assistants still make mistakes. Check seats and sections on BannerWeb before you register, and graduation rules with your advisor.</p>"
+   "html": "<p>AI assistants don't know this term's schedule, so they guess. Connect yours to SUMods and it can look things up instead. There is no account and nothing to install; you add one address:</p>\n<p><code>https://sumods.com/mcp</code></p>\n<h2 id=\"claude\">Claude</h2>\n<ol><li>Open <a href=\"https://claude.ai/customize/connectors\" rel=\"noopener\" target=\"_blank\">Connectors</a> on the web.</li><li>Choose <strong>+ Add</strong>, then <strong>Add custom connector</strong>.</li><li>Paste the address and choose <strong>Continue</strong>. For the sign-in method, pick <strong>No sign-in</strong>.</li><li>Choose <strong>Add</strong>.</li></ol>\n<p>In a chat, turn SUMods on under <strong>+ → Connectors</strong>. The free plan allows one custom connector. On a Team or Enterprise plan, an owner has to add it first.</p>\n<h2 id=\"chatgpt\">ChatGPT</h2>\n<ol><li>Open <a href=\"https://chatgpt.com/plugins\" rel=\"noopener\" target=\"_blank\">Plugins</a> on the web.</li><li>Choose <strong>+</strong>, then <strong>Add custom MCP server</strong>.</li><li>Enter a name, such as SUMods, and paste the address under <strong>Connection</strong>.</li><li>For authentication, pick <strong>No authentication</strong>.</li><li>Read the warning, tick <strong>I understand and want to continue</strong>, then choose <strong>Create as a plugin</strong>.</li><li>Install the plugin. In a new chat, type <strong>@</strong> and pick SUMods.</li></ol>\n<p>If you don't see <strong>Add custom MCP server</strong>, your plan doesn't have it. OpenAI's help page names Business, Enterprise and Edu; on a Business plan an admin has to add it.</p>\n<h2 id=\"gemini\">Gemini</h2>\n<p>Google offers this only to people aged 18 or over in the US, in English, with a personal Google account and <strong>History</strong> on. A school account doesn't work. If that fits you:</p>\n<ol><li>Open <a href=\"https://gemini.google.com\" rel=\"noopener\" target=\"_blank\">Gemini</a> on the web.</li><li>Go to <strong>Settings → Connected Apps</strong>. If it isn't there, open <strong>Personal Intelligence</strong> first.</li><li>Under <strong>Custom apps</strong>, paste the address and choose <strong>Next</strong>, then follow the steps.</li><li>In a chat, type <strong>@</strong> and pick SUMods. It then works in the mobile app too.</li></ol>\n<h3 id=\"gemini-cli\">Gemini CLI</h3>\n<p>If you use Gemini in the terminal, add SUMods with one command:</p>\n<p><code>gemini mcp add --scope user --transport http sumods https://sumods.com/mcp</code></p>\n<h2 id=\"if-yours-can-t-connect\">If yours can't connect</h2>\n<p>Open <strong>More → Tools → Ask an AI</strong> in SUMods and copy the prompt. It carries your timetable, plan and remaining requirements as text, so it works in any assistant, on any plan. It can't look up new seats or build a timetable for you.</p>\n<p>Any other app that takes a remote MCP server works with the same address, with no key.</p>\n<h2 id=\"things-to-ask\">Things to ask</h2>\n<ul><li>\"Which core electives of Computer Science are open next term, and which still have seats?\"</li><li>\"Build me a timetable for next term with CS 204, MATH 204 and PHYS 113. Keep Fridays free and nothing before 10:00.\"</li><li>\"Is there a free room in FASS tomorrow between 13:00 and 15:00?\"</li><li>\"When are the finals of CS 201 and MATH 203?\"</li><li>\"I entered in Fall 2024. What does the Economics degree ask for?\"</li></ul>\n<p>When it builds a timetable, it gives you a link that opens it in SUMods. To ask about a timetable you already have, copy its link with <strong>Share</strong> on the Timetable page and paste it into the chat.</p>\n<h2 id=\"what-it-can-and-can-t-see\">What it can and can't see</h2>\n<p>The connection only reads what SUMods already shows to everyone. It can't see the timetable, plan or grades in your browser; the assistant knows only what you tell it. It can't register you for a course either.</p>\n<p>Assistants still make mistakes. Check seats and sections on BannerWeb before you register, and graduation rules with your advisor.</p>"
   }
  ]
 }

@@ -6354,9 +6354,9 @@ function renderAsk() {
   const row = (key, label, hint) => `<label class="set-row"><span>${esc(label)}${hint ? `<small class="set-hint">${esc(hint)}</small>` : ''}</span><input type="checkbox" class="switch" role="switch" data-ask="${key}"${a[key] ? ' checked' : ''}></label>`;
   host.innerHTML = `${pageHead('Ask an AI', 'Connect your assistant so it can look things up here, or copy your own term into it as a prompt.')}
     <div class="card tool-card" id="ask-connect"><h3 class="look-h">Connect your assistant</h3>
-      <p class="cat-sub">Add this address to Claude, ChatGPT or another assistant that takes MCP servers. It can then check courses, seats, exams and free rooms itself, and build a timetable for you to open here.</p>
+      <p class="cat-sub">Add this address to Claude, ChatGPT, Gemini or another assistant that takes MCP servers. It can then check courses, seats, exams and free rooms itself, and build a timetable for you to open here.</p>
       <div class="ask-url"><input class="fd-input" id="ask-url" readonly value="${MCP_URL}" aria-label="Address of the SUMods MCP server"><button type="button" class="btn primary" id="ask-url-copy">${icon('copy')} Copy</button><a class="btn" href="#guide/connect-an-assistant">How to connect</a></div>
-      <p class="cat-sub">It only reads what SUMods already shows. It can't see your timetable, plan or grades unless you give them to the assistant.</p></div>
+      <p class="cat-sub">It only reads what SUMods already shows. It can't see your timetable, plan or grades unless you give them to the assistant. Some plans and countries don't have this yet; the prompt below works everywhere.</p></div>
     <div class="gpa-layout"><div class="card tool-card">
       <h3 class="look-h">Or copy a prompt</h3>
       <div class="ask-qs">${ASK_QUESTIONS.map(([k, label]) => `<button type="button" class="tile" data-ask-q="${k}" aria-pressed="${a.q === k}"><b>${esc(label)}</b></button>`).join('')}</div>
@@ -6857,7 +6857,7 @@ const TOOL_CARDS = [
     ['optimise', 'wand', 'Optimiser', 'The best section mix for the week you want.', '!arrange', 'timetable-in-five-minutes'],
     ['finder', 'search', 'Course finder', 'Which courses still fit around your classes.', '!finder', 'timetable-in-five-minutes'],
     ['wallpaper', 'phone', 'Wallpaper', 'Your week as a phone, tablet or desktop background.', 'wallpaper'],
-    ['ask', 'chat', 'Ask an AI', 'Connect Claude or ChatGPT to SUMods, or copy your term as a prompt.', 'ask'],
+    ['ask', 'chat', 'Ask an AI', 'Connect Claude, ChatGPT or Gemini to SUMods, or copy your term as a prompt.', 'ask'],
   ]],
 ];
 const toolGo = (to) => (to[0] === '!' ? `data-tool-open="${to.slice(1)}"` : `data-view="${to}"${to === 'courses' ? ' data-cat-group="programme"' : ''}`);

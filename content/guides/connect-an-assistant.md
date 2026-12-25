@@ -1,5 +1,5 @@
 ---
-title: Connect SUMods to Claude or ChatGPT
+title: Connect SUMods to Claude, ChatGPT or Gemini
 description: Let your AI assistant look up Sabancı courses, seats, exams and free rooms, and build a timetable you can open in SUMods.
 updated: 2026-12-25
 order: 7
@@ -20,11 +20,35 @@ In a chat, turn SUMods on under **+ → Connectors**. The free plan allows one c
 
 ## ChatGPT
 
-On the web, open **Plugins**, choose **+**, then **Add custom MCP server**. Paste the address and pick **No authentication**. ChatGPT moves this menu now and then, and not every plan has it.
+1. Open [Plugins](https://chatgpt.com/plugins) on the web.
+2. Choose **+**, then **Add custom MCP server**.
+3. Enter a name, such as SUMods, and paste the address under **Connection**.
+4. For authentication, pick **No authentication**.
+5. Read the warning, tick **I understand and want to continue**, then choose **Create as a plugin**.
+6. Install the plugin. In a new chat, type **@** and pick SUMods.
 
-## Other assistants
+If you don't see **Add custom MCP server**, your plan doesn't have it. OpenAI's help page names Business, Enterprise and Edu; on a Business plan an admin has to add it.
 
-Any app that takes a remote MCP server works: give it the address, with no key.
+## Gemini
+
+Google offers this only to people aged 18 or over in the US, in English, with a personal Google account and **History** on. A school account doesn't work. If that fits you:
+
+1. Open [Gemini](https://gemini.google.com) on the web.
+2. Go to **Settings → Connected Apps**. If it isn't there, open **Personal Intelligence** first.
+3. Under **Custom apps**, paste the address and choose **Next**, then follow the steps.
+4. In a chat, type **@** and pick SUMods. It then works in the mobile app too.
+
+### Gemini CLI
+
+If you use Gemini in the terminal, add SUMods with one command:
+
+`gemini mcp add --scope user --transport http sumods https://sumods.com/mcp`
+
+## If yours can't connect
+
+Open **More → Tools → Ask an AI** in SUMods and copy the prompt. It carries your timetable, plan and remaining requirements as text, so it works in any assistant, on any plan. It can't look up new seats or build a timetable for you.
+
+Any other app that takes a remote MCP server works with the same address, with no key.
 
 ## Things to ask
 

@@ -297,14 +297,16 @@ programmes, TGY for the Foundations year).
 
 ## AI assistants: `mcp.php`
 
-`https://sumods.com/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude, ChatGPT and
-other assistants can look things up in SUMods. There is no separate API behind it: `mcp.php` reads the same `data/*.json`
+`https://sumods.com/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude, ChatGPT, Gemini
+and other assistants can look things up in SUMods. There is no separate API behind it: `mcp.php` reads the same `data/*.json`
 files the site does, and goes up with the site over FTP. It needs PHP 7.2 or newer on the host and the rewrite in `.htaccess`.
 
 - Tools: `search_courses`, `get_course`, `plan_timetable`, `read_timetable`, `find_free_rooms`, `get_exams`,
   `get_term_dates`, `get_degree_requirements`. All are read-only, there is no sign-in and nothing is logged.
 - It never returns who booked a room or what for.
-- It answers protocol 2026-07-28 and the handshake versions back to 2025-03-26.
+- It answers protocol 2026-07-28 and the handshake versions back to 2025-03-26. Keep 2025-11-25: Gemini takes nothing newer.
+- ChatGPT treats a tool without `readOnlyHint` as one that changes things and asks before each call. Gemini reads only text
+  results, not `structuredContent`. Both may keep a copy of the tool list, so add to a tool's inputs rather than rename them.
 - `corrections()` repeats `applyOverrides()` from `app.js`, and the room rules repeat the Rooms page: change both together.
   `node tests/mcp.js` compares them, and checks the protocol, timetables and free rooms.
 

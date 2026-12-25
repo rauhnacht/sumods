@@ -43,6 +43,12 @@ async function protocol() {
   r = await post({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, { 'MCP-Protocol-Version': '2025-11-25' });
   const names = r.body.result.tools.map((t) => t.name);
   check('eight tools, all read-only, with object schemas', names.length === 8 && r.body.result.tools.every((t) => t.annotations.readOnlyHint === true && t.inputSchema.type === 'object' && !Array.isArray(t.inputSchema.properties) && t.description.length > 30) && !('resultType' in r.body.result), names);
+  // ChatGPT asks before every tool without readOnlyHint; both it and Gemini choose tools by these texts alone
+  check('every tool has all four hints, and every input says what it is', r.body.result.tools.every((t) => ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'].every((h) => typeof t.annotations[h] === 'boolean')
+    && Object.values(t.inputSchema.properties).every((x) => x.description)), names);
+  // Gemini: nothing newer than 2025-11-25, no sign-in to discover
+  const gem = await post({ jsonrpc: '2.0', id: 9, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'gemini', version: '1' } } });
+  check('an assistant that stops at 2025-11-25 gets that version, without a sign-in', gem.status === 200 && gem.body.result.protocolVersion === '2025-11-25' && !gem.headers.get('www-authenticate'), gem);
   r = await post({ jsonrpc: '2.0', id: 4, method: 'resources/list' });
   check('unknown method, older client: -32601', r.body.error.code === -32601 && r.status === 200, r);
 
