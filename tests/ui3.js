@@ -720,15 +720,15 @@ async function plansTest() {
   check('the panel moves below, the layout flips, and the toolbar folds away with CRNs still there', below === 1 && cols === 1 && await p.isHidden('#actions') && await p.isVisible('#act-crn'));
   await p.evaluate(() => { ['palette', 'colorBy', 'showCrn', 'panel', 'toolbarOpen'].forEach((k) => delete store.prefs[k]); store.prefs.orientation = 'auto'; applyTheme(); render(); });
   // courses by group, favourites
-  await p.click('.tabs [data-view="courses"]'); await p.click('#subnav [data-cat-group="programme"]'); await p.waitForSelector('[data-cat-sub="core"]');
+  await p.click('.tabs [data-view="courses"]'); await p.selectOption('#cat-group', 'programme'); await p.waitForSelector('[data-cat-sub="core"]');
   await p.selectOption('#cat-program', 'BSCS'); await p.waitForSelector('[data-cat-sub="core"]'); await p.click('[data-cat-sub="core"]');
   const core = await p.$$eval('#catalog .cat-item', (n) => n.map((e) => e.dataset.code).join(','));
-  await p.click('#subnav [data-cat-group="minors"]'); await p.click('[data-cat-minor="PHIL-MINOR"]'); await p.waitForSelector('#cat-head .cat-chips');
+  await p.selectOption('#cat-group', 'minors'); await p.click('[data-cat-minor="PHIL-MINOR"]'); await p.waitForSelector('#cat-head .cat-chips');
   const phil = await p.$$eval('#catalog .cat-item[data-code]', (n) => n.map((e) => e.dataset.code));
   check('courses group by programme and by minor', core === 'CS 301' && phil.length >= 1 && phil.every((c) => /^(HUM|PHIL) /.test(c)), `${core} | ${phil}`);
-  await p.click('#subnav [data-cat-group="topics"]'); await p.click('[data-cat-sub="ai"]');
+  await p.selectOption('#cat-group', 'topics'); await p.click('[data-cat-sub="ai"]');
   const ai = await p.textContent('#catalog');
-  await p.click('#subnav [data-cat-group="all"]'); await p.click('[data-fav="ACC 201"]'); await p.click('#subnav [data-cat-group="favs"]');
+  await p.selectOption('#cat-group', 'all'); await p.click('[data-fav="ACC 201"]'); await p.click('#subnav [data-cat-group="favs"]');
   check('topics pick courses by title, and a starred course waits in Favourites', /CS 412/.test(ai) && await p.$$eval('#catalog .cat-item[data-code]', (n) => n.map((e) => e.dataset.code).join()) === 'ACC 201');
   // CGPA planner: 3.00 over 60 SU, 65 left, target 3.20 -> (3.2 * 125 - 180) / 65 = 3.38
   await p.click('.tabs [data-view="plan"]'); await p.click('#subnav [data-view="gpa"]');
@@ -746,12 +746,13 @@ async function plansTest() {
   const cards = await p.$$eval('#tools-body .tcard', (n) => n.map((c) => [!!c.querySelector('.td').children.length, c.querySelector('h4 button').textContent]));
   await p.click('.tcard-guide >> nth=0'); await p.waitForSelector('.guide h1');
   check('the Tools page draws a card per tool, and a card\'s Guide opens the guide, not the tool', cards.length === 9 && cards.every(([d]) => d) && await p.evaluate(() => store.view === 'guides' && location.hash === '#guide/grades-and-attendance'), JSON.stringify(cards));
-  await p.click('.tabs [data-view="links"]');
+  await p.click('#subnav [data-view="links"]');
   const links = await p.$$eval('#links-body a.tool-tile', (n) => n.map((l) => [l.getAttribute('href'), l.target, l.rel]));
   check('Student links open the university\'s own sites in a new tab', links.length === 10 && links.every(([h, tg, rel]) => /^https:\/\/([a-z]+\.)*(sabanciuniv\.edu|sabanciuniv\.libcal\.com|mail\.google\.com)\//.test(h) && tg === '_blank' && rel === 'noopener')
     && ['p_tr_request_form_w4f', 'sabanci_degree_audit_graduation.mnu'].every((s) => links.some(([h]) => h.endsWith(s))), JSON.stringify(links));
   await p.click('.tabs [data-view="tools"]');
-  await p.click('#subnav [data-view="ask"]');
+  await p.click('#tools-body [data-view="ask"]');
+  check('five tabs, and a tool\'s page keeps More and Tools lit', await p.locator('.tabs button').count() === 5 && await p.textContent('.tabs [aria-selected="true"]') === 'More' && await p.textContent('#subnav [aria-current]') === 'Tools');
   check('the AI prompt carries the timetable and leaves grades out', /CS 201 .*Lecture/.test(await p.inputValue('#ask-text')) && !/CGPA:/.test(await p.inputValue('#ask-text')));
   await p.click('#brand'); await p.waitForTimeout(200);
   check('the brand opens the home page with stats', !(await p.isHidden('#view-home')) && /Courses/.test(await p.textContent('.home-stats')));
@@ -860,19 +861,19 @@ async function choosingTest() {
   });
   await p.fill('#fr-link', 'here you go https://sumods.com/#share/202601/99999/e=0,520,630,1,Yoga,Gym~0,760,870,1,Run, see you');
   await p.fill('#fr-name', 'Ece <i>'); await p.press('#fr-name', 'Enter');
-  const monday = () => p.$$eval('.fr-free-table tr:first-child .fr-gap', (n) => n.map((x) => x.textContent + (x.classList.contains('here') ? '*' : '')).join(' '));
+  const monday = () => p.$$eval('.fr-day[data-day="0"] .fr-gap', (n) => n.map((x) => x.textContent + (x.classList.contains('here') ? '*' : '')).join(' '));
   check('free hours in common, and the ones with everybody on campus', await monday() === '10:40–12:40* 15:40–18:30', await monday());
-  check('names are shown as typed, and a section that is gone is reported', /Ece <i>: 1 section no longer/.test(await p.textContent('#friends-body')) && await p.locator('.fr-chip i i, .fr-name i').count() === 0);
+  check('names are shown as typed, and a section that is gone is reported', /Ece <i>: 1 section no longer/.test(await p.textContent('#friends-body')) && await p.locator('.fr-chip i i').count() === 0 && await p.locator('#fr-form').count() === 0);
   const crns = await p.evaluate(() => Object.values(bestCombo(App.idx.byCode.get('CS 201')).sel).join('.'));
   await p.evaluate(() => addCourse('CS 201'));
   await p.evaluate(() => { store.friends[0].name = 'Ece'; });
   const mine = await p.evaluate(() => crnRows().map((r) => r.crn).join('.'));
-  await p.fill('#fr-link', `#share/202601/${mine}`); await p.fill('#fr-name', 'ece'); await p.press('#fr-name', 'Enter');
-  check('a new link under the same name replaces the old one', await p.locator('.fr-chip').count() === 1 && /Same sections/.test(await p.textContent('.fr-course')) && crns.length > 0, await p.textContent('#friends-body'));
+  await p.click('#fr-add'); await p.fill('#fr-link', `#share/202601/${mine}`); await p.fill('#fr-name', 'ece'); await p.press('#fr-name', 'Enter');
+  check('a new link under the same name replaces the old one', await p.locator('.fr-chip:not(.you)').count() === 1 && /same sections/.test(await p.textContent('.fr-shared')) && crns.length > 0, await p.textContent('#friends-body'));
   await p.click('[data-fr-toggle]');
   check('a friend can be left out for now', await p.locator('.fr-week').count() === 0 && await p.locator('.fr-chip.off').count() === 1);
   await p.click('.fr-chip [data-fr-drop]');
-  check('and removed', await p.locator('.fr-chip').count() === 0);
+  check('and removed', await p.locator('.fr-chip').count() === 0 && await p.locator('#fr-form').count() === 1);
   await p.fill('#fr-link', 'https://example.com'); await p.press('#fr-link', 'Enter');
   check('anything but a share link is refused', await p.evaluate(() => store.friends.length) === 0);
   // from an opened link

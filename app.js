@@ -1941,7 +1941,6 @@ function catGroupSet() {
 
 function renderCatalogHead(set) {
   const group = App.catGroup || 'all';
-  const [, label] = CAT_GROUPS.find(([k]) => k === group) || CAT_GROUPS[0];
   const here = (codes) => [...codes].filter((c) => App.idx.byCode.has(c)).length;
   const chip = (key, text, n) => `<button type="button" class="chip-btn" data-cat-sub="${esc(key)}" aria-pressed="${(App.catSub || '') === key}">${esc(text)} <small>${n}</small></button>`;
   let picker = '';
@@ -1953,7 +1952,7 @@ function renderCatalogHead(set) {
   const p = set.program;
   const line = p ? `${creditText(p.totalCredits ?? null, p.totalEcts) || ''}${p.entry && p.entry !== 'any' ? `${p.totalCredits ? ', ' : ''}for students entering in ${termLabel(p.entry)}` : ''}` : set.note;
   $('#cat-head').innerHTML = group === 'all' ? '' : `
-    <div class="page-head"><h2>${esc(label)}</h2>${picker}${p ? `<button type="button" class="btn quiet small" data-see-program="${esc(p.code)}">Full requirements</button>` : ''}</div>
+    ${picker ? `<div class="page-head">${picker}${p ? `<button type="button" class="btn quiet small" data-see-program="${esc(p.code)}">Full requirements</button>` : ''}</div>` : ''}
     ${line ? `<p class="cat-sub page-note">${esc(line)}</p>` : ''}
     ${set.subs && set.subs.length > 1 ? `<div class="cat-chips">${group === 'topics' ? '' : chip('', 'All', here(new Set(set.subs.flatMap((x) => [...x[2]]))))}${set.subs.map(([k, t, codes]) => chip(k, t, here(codes))).join('')}</div>` : ''}`;
 }
@@ -1969,7 +1968,10 @@ function renderCatalog() {
   renderCatalogHead(set);
   App.catGrade = App.catGrade || new Set();
   if (catShows('grading') || App.catGrade.size) loadExtras();
-  $('.filters.cat-filters').hidden = !!set.cards;
+  const group = App.catGroup || 'all';
+  $('#cat-group').innerHTML = CAT_GROUPS.filter(([k]) => k !== 'favs').map(([k, l]) => `<option value="${k}"${k === group ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  $('#cat-group').hidden = group === 'favs';
+  $('.filters.cat-filters').classList.toggle('only-group', !!set.cards);
   $('#cat-active').hidden = !!(set.cards || set.loading);
   if (set.cards || set.loading) { $('#catalog').innerHTML = set.cards ? minorCards() : '<p class="empty-note">Loading…</p>'; $('#cat-count').textContent = ''; return; }
   const q = $('#cat-search').value;
@@ -6264,61 +6266,72 @@ function commonFree(people, day) {
 function renderFriends() {
   const host = $('#friends-body');
   const typed = [$('#fr-link'), $('#fr-name')].map((el) => (el ? el.value : ''));
-  if (App.friendDraft) { typed[0] = App.friendDraft; App.friendDraft = null; }
-  const all = friendPeople();
-  const people = all.filter((p) => !p.off);
+  if (App.friendDraft) { typed[0] = App.friendDraft; App.friendDraft = null; App.frAdding = true; }
+  const all = friendPeople(), friends = all.slice(1), people = all.filter((p) => !p.off);
   const elsewhere = friendList().filter((f) => !f.terms[store.term]);
-  const friends = all.slice(1);
-  const chips = friends.map((p) => `<span class="fr-chip${p.off ? ' off' : ''}"><button type="button" data-fr-toggle="${esc(p.id)}" aria-pressed="${!p.off}" title="${p.off ? 'Show' : 'Leave out'}"><i class="c${p.color}"></i>${esc(p.name)}</button>
-    <button type="button" class="sem-x" data-fr-drop="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></span>`).join('');
-  const form = `<section class="card tool-card fr-add"><h3 class="look-h">Add a friend</h3>
-    <p class="cat-sub">Ask for their timetable's share link: Timetable, then Share. Paste it here with their name; a new link under the same name replaces the old one.</p>
-    <form id="fr-form"><input class="fd-input" id="fr-link" autocomplete="off" placeholder="Paste their link" aria-label="Their share link">
+  const adding = App.frAdding || !friends.length;
+  const chips = `<div class="fr-chips"><span class="fr-chip you"><i class="c0"></i>You</span>${friends.map((p) => `<span class="fr-chip${p.off ? ' off' : ''}"><button type="button" data-fr-toggle="${esc(p.id)}" aria-pressed="${!p.off}" title="${p.off ? 'Show' : 'Leave out'}"><i class="c${p.color}"></i>${esc(p.name)}</button>
+    <button type="button" class="sem-x" data-fr-drop="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></span>`).join('')}
+    <button type="button" class="btn small" id="fr-add" aria-expanded="${adding}">${icon('plus')} Add a friend</button></div>`;
+  const form = `<section class="card tool-card fr-add"><form id="fr-form"><input class="fd-input" id="fr-link" autocomplete="off" placeholder="Paste their share link" aria-label="Their share link">
       <input class="fd-input" id="fr-name" autocomplete="off" maxlength="24" placeholder="Name" aria-label="Their name"><button type="submit" class="btn primary">Add</button></form>
-    <p class="cat-sub">It stays in this browser. A link is a copy: if they change their week, ask for a new one. <button type="button" class="link-btn" id="fr-mine">Copy my own link</button></p></section>`;
-  let body = '';
-  if (people.length > 1) {
-    const everything = people.flatMap((p) => p.blocks);
-    const days = [0, 1, 2, 3, 4, ...[5, 6].filter((d) => everything.some((b) => b.day === d))];
-    const from = Math.min(FREE_FROM, ...everything.map((b) => b.start)), to = 40 + 60 * Math.ceil((Math.max(FREE_TO, ...everything.map((b) => b.end)) - 40) / 60);
-    const at = (m) => `${((m - from) / (to - from) * 100).toFixed(2)}%`;
-    const trackPx = Math.max(200, (host.clientWidth || 360) - (window.innerWidth < 640 ? 88 : 128));
-    const free = new Map(days.map((d) => [d, commonFree(people, d)]));
-    const ticks = [];
-    for (let t = 40 + 60 * Math.ceil((from - 40) / 60); t < to; t += 60) ticks.push(t);
-    const every = window.innerWidth < 640 ? 2 : 1;
-    const gaps = days.map((d) => { const f = free.get(d), away = people.filter((p) => !p.blocks.some((b) => b.day === d));
-      return `<tr><th scope="row">${DAYS_FULL[d]}</th><td>${f.length ? f.map((x) => `<span class="fr-gap${x.here ? ' here' : ''}">${clock(x.start)}–${clock(x.end)}</span>`).join(' ') : '<span class="gr-muted">No hour in common</span>'}
-        ${away.length ? `<small class="gr-muted">${esc(away.map((p) => p.name).join(', '))}: nothing that day</small>` : ''}</td></tr>`; }).join('');
-    const count = new Map();
-    people.forEach((p) => p.courses.forEach((secs, code) => count.set(code, [...(count.get(code) || []), { p, secs }])));
-    const shared = [...count].filter(([, l]) => l.length > 1).sort((a, b) => b[1].length - a[1].length || naturalKey(a[0]).localeCompare(naturalKey(b[0])));
-    const secText = (secs) => secs.map((s) => `${s.component.type ? `${s.component.label || s.component.code} ` : ''}${s.group}`).join(', ');
-    const together = (l) => { const sets = l.map((x) => new Set(x.secs.map((s) => s.crn))); const n = [...sets[0]].filter((crn) => sets.every((s) => s.has(crn))).length; return n && sets.every((s) => s.size === n) ? 'Same sections' : n ? 'Some sections together' : 'Different sections'; };
-    body = `<section class="card tool-card"><h3 class="look-h">Free at the same time</h3>
-        <p class="cat-sub">50 minutes or more between ${clock(FREE_FROM)} and ${clock(FREE_TO)}. Filled ones have everybody on campus, with classes before and after.</p>
-        <table class="fr-free-table">${gaps}</table></section>
-      <section class="card tool-card"><h3 class="look-h">Your weeks together</h3><div class="fr-week">
-        ${days.map((d, i) => `<div class="fr-day"><div class="fr-row fr-axis"><b>${DAYS[d]}</b><div class="fr-track">${ticks.map((t, k) => (k % every ? '' : `<span style="left:${at(t)}">${clock(t)}</span>`)).join('')}</div></div>
-          ${people.map((p) => `<div class="fr-row"><span class="fr-name" title="${esc(p.name)}">${esc(p.name)}</span><div class="fr-track">
-            ${free.get(d).map((f) => `<i class="fr-free" style="left:${at(f.start)};width:calc(${at(f.end)} - ${at(f.start)})"></i>`).join('')}
-            ${p.blocks.filter((b) => b.day === d).map((b) => { const text = `${b.code} ${b.group}`.trim(), title = `${p.name}: ${text}, ${clock(b.start)}–${clock(b.end)}${b.where ? `, ${b.where}` : ''}`;
-              const label = (b.end - b.start) / (to - from) * trackPx >= 46 ? esc(b.code) : '';
-              const style = `style="left:${at(b.start)};width:calc(${at(b.end)} - ${at(b.start)})"`;
-              return b.course ? `<button type="button" class="fr-blk c${p.color}" data-open-course="${esc(b.course)}" ${style} title="${esc(title)}" aria-label="${esc(title)}">${label}</button>` : `<span class="fr-blk c${p.color}" ${style} title="${esc(title)}">${label}</span>`; }).join('')}
-          </div></div>`).join('')}</div>`).join('')}</div>
-        <p class="fr-key"><i class="fr-free"></i> Everyone is free</p></section>
-      <section class="card tool-card"><h3 class="look-h">Courses in common</h3>${shared.length ? shared.map(([code, l]) => `<div class="fr-course"><button type="button" class="link-btn" data-open-course="${esc(code)}">${esc(code)}</button> <span>${esc((App.idx.byCode.get(code) || {}).title || '')}</span>
-        <small>${together(l)}: ${l.map(({ p, secs }) => `<b>${esc(p.name)}</b> ${esc(secText(secs))}`).join(' · ')}</small></div>`).join('') : '<p class="cat-sub">No course in common this term.</p>'}</section>`;
-  }
-  const gone = friends.filter((p) => p.gone);
-  host.innerHTML = `${pageHead('Friends', 'Put your weeks side by side: the hours you are all free, and the classes you share.')}
-    ${friends.length ? `<div class="fr-chips">${chips}</div>` : ''}
-    ${elsewhere.length ? `<p class="cat-sub">${esc(elsewhere.map((f) => f.name).join(', '))}: no link for ${esc(App.idx.name)} yet. ${elsewhere.map((f) => `<button type="button" class="link-btn" data-fr-drop="${esc(f.id)}">Remove ${esc(f.name)}</button>`).join(' ')}</p>` : ''}
-    ${gone.length ? `<p class="cat-sub">${gone.map((p) => `${esc(p.name)}: ${p.gone} section${p.gone === 1 ? '' : 's'} no longer in the schedule.`).join(' ')}</p>` : ''}
-    ${people.length > 1 && !people[0].blocks.length ? '<p class="cat-sub">Your own timetable is empty this term, so you count as free all week.</p>' : ''}
-    ${people.length > 1 ? body + form : form + body}`;
-  [$('#fr-link').value, $('#fr-name').value] = typed;
+    <p class="cat-sub">They get the link from the share button on their Timetable. It is a copy, kept in this browser: when their week changes, add the new link under the same name. <button type="button" class="link-btn" id="fr-mine">Copy my own link</button></p></section>`;
+  const notes = [
+    elsewhere.length ? `${esc(elsewhere.map((f) => f.name).join(', '))}: no link for ${esc(App.idx.name)} yet. ${elsewhere.map((f) => `<button type="button" class="link-btn" data-fr-drop="${esc(f.id)}">Remove ${esc(f.name)}</button>`).join(' ')}` : '',
+    ...friends.filter((p) => p.gone).map((p) => `${esc(p.name)}: ${p.gone} section${p.gone === 1 ? '' : 's'} no longer in the schedule.`),
+    people.length > 1 && !people[0].blocks.length ? 'Your own timetable is empty this term, so you count as free all week.' : '',
+  ].filter(Boolean).map((t) => `<p class="cat-sub">${t}</p>`).join('');
+  host.innerHTML = `<div class="page-head"><h2>Friends</h2></div>${friends.length ? chips : '<p class="cat-sub page-note">Add a friend\'s share link to see when you are both free and which classes you share.</p>'}
+    ${adding ? form : ''}${notes}${people.length > 1 ? friendWeek(people, host.clientWidth || 360) : ''}`;
+  if (adding) [$('#fr-link').value, $('#fr-name').value] = typed;
+}
+
+/** One week for everybody: a row per day, a strip per person, and the hours all of them are free written across. */
+function friendWeek(people, width) {
+  const everything = people.flatMap((p) => p.blocks);
+  const days = [0, 1, 2, 3, 4, ...[5, 6].filter((d) => everything.some((b) => b.day === d))];
+  const from = Math.min(FREE_FROM, ...everything.map((b) => b.start)), to = 40 + 60 * Math.ceil((Math.max(FREE_TO, ...everything.map((b) => b.end)) - 40) / 60);
+  const at = (m) => `${((m - from) / (to - from) * 100).toFixed(2)}%`;
+  const box = (b) => `left:${at(b.start)};width:calc(${at(b.end)} - ${at(b.start)})`;
+  const hourPx = (width - 90) / ((to - from) / 60);
+  const narrow = hourPx < 72;                                       // no room for the times inside the bands: a line above each day
+  const px = (b) => (b.end - b.start) / 60 * (narrow ? (width - 34) / ((to - from) / 60) : hourPx);
+  const ticks = [];
+  for (let t = 40 + 60 * Math.ceil((from - 40) / 60); t < to; t += 60) ticks.push(t);
+  const span = (f) => `${clock(f.start)}–${clock(f.end)}`;
+  const lane = 26;
+  const rows = days.map((d) => {
+    const free = commonFree(people, d);
+    return `<div class="fr-day" data-day="${d}"><div class="fr-label"><b>${DAYS[d]}</b>${narrow ? `<span class="fr-times">${free.length ? free.map((f) => `<span class="fr-gap${f.here ? ' here' : ''}">${span(f)}</span>`).join(' ') : 'no hour in common'}</span>` : ''}</div>
+      <div class="fr-track" style="height:${people.length * lane}px">
+        ${free.map((f) => `<span class="fr-free${f.here ? ' here' : ''}" style="${box(f)}" title="Everyone is free ${span(f)}">${narrow ? '' : `<span class="fr-gap${f.here ? ' here' : ''}">${span(f)}</span>`}</span>`).join('')}
+        ${people.map((p, i) => p.blocks.filter((b) => b.day === d).map((b) => {
+          const title = `${p.name}: ${`${b.code} ${b.group}`.trim()}, ${span(b)}${b.where ? `, ${b.where}` : ''}`;
+          const attrs = `class="fr-blk c${p.color}" style="${box(b)};top:${i * lane + 2}px" title="${esc(title)}"`;
+          const label = px(b) >= 46 ? esc(b.code) : '';
+          return b.course ? `<button type="button" data-open-course="${esc(b.course)}" aria-label="${esc(title)}" ${attrs}>${label}</button>` : `<span ${attrs}>${label}</span>`;
+        }).join('')).join('')}
+      </div></div>`;
+  }).join('');
+  const every = narrow ? 2 : 1;
+  return `<section class="card fr-week${narrow ? ' narrow' : ''}">
+    <div class="fr-day fr-axis" aria-hidden="true"><div class="fr-label"></div><div class="fr-track">${ticks.map((t, k) => (k % every ? '' : `<span style="left:${at(t)}">${clock(t)}</span>`)).join('')}</div></div>
+    ${rows}
+    <p class="fr-key">Green: everyone is free, 50 minutes or more until ${clock(FREE_TO)}. Solid times fall between classes for all of you.</p>
+    ${sharedCourses(people)}</section>`;
+}
+
+function sharedCourses(people) {
+  const by = new Map();
+  people.forEach((p) => p.courses.forEach((secs, code) => by.set(code, [...(by.get(code) || []), { p, secs }])));
+  const list = [...by].filter(([, l]) => l.length > 1).sort((a, b) => b[1].length - a[1].length || naturalKey(a[0]).localeCompare(naturalKey(b[0])));
+  const how = (l) => {
+    const sets = l.map((x) => new Set(x.secs.map((s) => s.crn)));
+    const n = [...sets[0]].filter((crn) => sets.every((s) => s.has(crn))).length;
+    return n && sets.every((s) => s.size === n) ? 'same sections' : n ? 'some sections together' : 'different sections';
+  };
+  const who = (l) => l.map(({ p, secs }) => `${p.name} ${secs.map((s) => s.group).join(', ')}`).join('; ');
+  return `<div class="fr-shared"><b>Shared courses</b> ${list.length ? list.map(([code, l]) => `<button type="button" class="chip-btn" data-open-course="${esc(code)}" title="${esc(who(l))}">${esc(code)} <small>${how(l)}${people.length > 2 ? ` · ${esc(l.map(({ p }) => p.name).join(', '))}` : ''}</small></button>`).join('') : '<span class="gr-muted">none this term</span>'}</div>`;
 }
 
 function bindCompareAndFriends() {
@@ -6374,9 +6387,11 @@ function bindCompareAndFriends() {
     e.preventDefault();
     if (!addFriend($('#fr-link').value, $('#fr-name').value)) return;
     $('#fr-link').value = ''; $('#fr-name').value = '';
+    App.frAdding = false;
     renderFriends();
   });
   $('#friends-body').addEventListener('click', async (e) => {
+    if (e.target.closest('#fr-add')) { App.frAdding = !App.frAdding; renderFriends(); $(App.frAdding ? '#fr-link' : '#fr-add').focus(); return; }
     const toggle = e.target.closest('[data-fr-toggle]'), drop = e.target.closest('[data-fr-drop]');
     if (toggle) {
       const f = friendList().find((x) => x.id === toggle.dataset.frToggle);
@@ -6395,7 +6410,7 @@ function bindCompareAndFriends() {
   });
 }
 
-/* The Tools page: the main tools as cards with a small drawing of what each does, the rest of the site as a list.
+/* The Tools page: the main tools as cards with a small drawing of what each does.
    Card: [drawing, icon, name, line, view or !dialog, guide]. The drawings are samples, except the two weeks. */
 const TOOL_CARDS = [
   ['Grades and degree', 'Where you stand, what is left and what it takes.', [
@@ -6414,11 +6429,6 @@ const TOOL_CARDS = [
     ['ask', 'chat', 'Ask an AI', 'Your term as a ready-made prompt for any assistant.', 'ask'],
   ]],
 ];
-const TOOL_MORE = [
-  ['Courses by group', 'Electives, minors, faculty pools and topics.', 'courses'], ['Calendar file', 'Classes and finals for Google, Apple or Outlook.', '!export'],
-  ['Finals', 'Every final, by day.', 'exams'], ['Rooms', 'Free classrooms and what\'s on in each.', 'rooms'], ['Today', 'Where to be next, and attendance.', 'today'],
-  ['Grades', 'This term\'s marks, from each syllabus.', 'grades'], ['Student links', 'MySU, SUCourse, transcript, shuttle and more.', 'links'], ['Guides', 'Registration, grades and the plan, explained.', 'guides'],
-];
 const toolGo = (to) => (to[0] === '!' ? `data-tool-open="${to.slice(1)}"` : `data-view="${to}"${to === 'courses' ? ' data-cat-group="programme"' : ''}`);
 
 function toolDrawing(kind) {
@@ -6426,7 +6436,7 @@ function toolDrawing(kind) {
   const week = (list) => `<div class="td-week">${[0, 1, 2, 3, 4].map((d) => `<div>${list.filter((b) => b[0] === d).map(([, top, h, c]) => `<u class="c${c}" style="top:${top}%;height:${h}%"></u>`).join('')}</div>`).join('')}</div>`;
   if (kind === 'gpa') return bar('3.00', 'on track', 88, 1) + bar('3.30', 'needs a B+ average', 62, 0) + bar('3.70', 'needs straight A\'s', 24, 2);
   if (kind === 'audit') return bar('Required', '26 / 40 SU', 65, 0) + bar('Core electives', '18 / 27 SU', 67, 1) + bar('Area electives', '9 / 9 SU', 100, 3);
-  if (kind === 'friends') return `<div class="td-friends">${[[0, [[0, 22], [46, 14], [78, 16]]], [1, [[8, 14], [46, 14]]], [2, [[0, 14], [54, 12], [78, 10]]]].map(([c, l]) => `<div><em></em>${l.map(([x, w]) => `<u class="c${c}" style="left:${x}%;width:${w}%"></u>`).join('')}</div>`).join('')}</div>`;
+  if (kind === 'friends') return `<div class="td-weeks">${[[0, [[0, 22], [46, 14], [78, 16]]], [1, [[8, 14], [46, 14]]], [2, [[0, 14], [54, 12], [78, 10]]]].map(([c, l]) => `<div><em></em>${l.map(([x, w]) => `<u class="c${c}" style="left:${x}%;width:${w}%"></u>`).join('')}</div>`).join('')}</div>`;
   if (kind === 'courses') return [[30, 25, 20, 15, 10], [0, 20, 15, 65, 0]].map((w, i) => `<div class="td-bar"><span><b>Course ${'AB'[i]}</b><i>${i ? 'no final, mostly projects' : 'final 30%, midterm 25%'}</i></span><div class="gb">${['final', 'mid', 'work', 'proj', 'pres'].map((k, n) => (w[n] ? `<span class="gk-${k}" style="flex:${w[n]}"></span>` : '')).join('')}</div></div>`).join('');
   if (kind === 'programmes') return `<table class="td-table"><tr><th></th><th>CS</th><th>EE</th><th>IE</th></tr>${['Required', 'Core', 'Area'].map((n, r) => `<tr><td>${n}</td>${[0, 1, 3].map((c, k) => `<td><u class="c${c}" style="width:${[[92, 78, 70], [58, 66, 48], [30, 36, 44]][r][k]}%"></u></td>`).join('')}</tr>`).join('')}</table>`;
   if (kind === 'optimise') return `<div class="td-pair">${week([[0, 4, 18, 0], [1, 40, 26, 1], [2, 74, 20, 3], [3, 8, 22, 4], [4, 60, 18, 0]])}<span class="td-to">${icon('chevron')}</span>${week([[0, 22, 26, 1], [0, 52, 18, 0], [1, 22, 22, 4], [2, 30, 18, 0], [2, 52, 20, 3]])}</div>`;
@@ -6444,8 +6454,7 @@ function renderTools() {
     <div class="tcards n${cards.length}">${cards.map(([kind, ic, name, text, to, guide]) => `<article class="tcard">
       <div class="td td-${kind}" aria-hidden="true">${toolDrawing(kind)}</div>
       <h4>${icon(ic)}<button type="button" ${toolGo(to)}>${esc(name)}</button></h4><p>${esc(text)}</p>
-      <footer><span class="tcard-open" aria-hidden="true">Open</span>${guide ? `<a class="tcard-guide" href="#guide/${guide}" aria-label="Guide for ${esc(name)}">${icon('info')} Guide</a>` : ''}</footer></article>`).join('')}</div>`).join('')
-    + `<h3 class="tool-h">The rest of SUMods</h3><div class="tool-grid">${TOOL_MORE.map(([name, line, to]) => `<button type="button" class="tool-tile" ${toolGo(to)}><span><b>${esc(name)}</b><small>${esc(line)}</small></span>${icon('chevron')}</button>`).join('')}</div>`;
+      <footer><span class="tcard-open" aria-hidden="true">Open</span>${guide ? `<a class="tcard-guide" href="#guide/${guide}" aria-label="Guide for ${esc(name)}">${icon('info')} Guide</a>` : ''}</footer></article>`).join('')}</div>`).join('');
 }
 
 /* Student links: the university's own sites. [icon, name, line, address] */
@@ -6824,14 +6833,13 @@ function renderHome() {
 /* The site's sections. Each tab opens its section's first page; the others are sub-tabs under the bar (and in the
    menu a mouse gets by hovering). [view, label, icon, menu line] */
 const SECTIONS = [
-  { id: 'term', label: 'This term', subs: [['today', 'Today', 'calendar', 'Where to be next, day by day'], ['grades', 'Grades', 'list', 'Marks and attendance'], ['friends', 'Friends', 'people', 'Shared free hours and classes'], ['exams', 'Finals', 'check', 'Every final, by day']] },
-  { id: 'courses', label: 'Courses', subs: [['compare', 'Compare courses', 'scale', 'Grading, side by side']] },
-  { id: 'degree', label: 'Degree', subs: [['plan', 'Degree plan', 'book', 'Your terms and requirements'], ['gpa', 'CGPA planner', 'target', 'What you need for a target'], ['programmes', 'Programmes', 'scale', 'Requirements, side by side']] },
-  { id: 'campus', label: 'Rooms', subs: [['rooms', 'Rooms', 'door', 'Free classrooms and room weeks']] },
-  { id: 'tools', label: 'Tools', subs: [['tools', 'All tools', 'tools', 'Everything SUMods can do'], ['wallpaper', 'Wallpaper', 'phone', 'Your week as a phone background'], ['ask', 'Ask an AI', 'chat', 'Your term as a ready-made prompt'], ['guides', 'Guides', 'info', 'How registration and grades work']] },
-  { id: 'links', label: 'Links', subs: [['links', 'Student links', 'link', 'MySU, transcript, shuttle…']] },
+  { id: 'week', label: 'Timetable', subs: [['timetable', 'Week', 'grid', 'Your classes and sections'], ['today', 'Today', 'calendar', 'Where to be next, day by day'], ['exams', 'Finals', 'check', 'Every final, by day'], ['friends', 'Friends', 'people', 'Shared free hours and classes']] },
+  { id: 'courses', label: 'Courses', subs: [['courses', 'Browse', 'search', 'Everything offered this term'], ['compare', 'Compare', 'scale', 'Grading, side by side']] },
+  { id: 'degree', label: 'Degree', subs: [['plan', 'Degree plan', 'book', 'Your terms and requirements'], ['grades', 'Grades', 'list', 'This term\'s marks'], ['gpa', 'CGPA planner', 'target', 'What you need for a target'], ['programmes', 'Programmes', 'scale', 'Requirements, side by side']] },
+  // inside: pages reached from the Tools cards; they keep Tools lit instead of having a tab of their own
+  { id: 'more', label: 'More', subs: [['tools', 'Tools', 'tools', 'Wallpaper, optimiser, Ask an AI…'], ['rooms', 'Rooms', 'door', 'Free classrooms and room weeks'], ['links', 'Student links', 'link', 'MySU, transcript, shuttle…'], ['guides', 'Guides', 'info', 'Registration, grades and the plan']], inside: { wallpaper: 'tools', ask: 'tools' } },
 ];
-const sectionOf = (view) => (view === 'courses' ? 'courses' : (SECTIONS.find((s) => s.subs.some(([v]) => v === view)) || { id: view }).id);
+const sectionOf = (view) => (SECTIONS.find((s) => s.subs.some(([v]) => v === view) || (s.inside || {})[view]) || { id: view }).id;
 
 function catCount(key) {
   if (!App.idx) return '';
@@ -6844,12 +6852,7 @@ function menuItems(id) {
       <span><b>${esc(label)}${catCount(key) ? ` <i>${catCount(key)}</i>` : ''}</b><small>${esc(line)}</small></span></button>`).join('')
       + `<button type="button" role="menuitem" data-view="compare" aria-selected="${store.view === 'compare'}"><span><b>Compare courses</b><small>Grading, side by side</small></span></button>`;
   }
-  if (id === 'links') return STUDENT_LINKS.flatMap(([, items]) => items).map(([ic, name, , url]) => `<a role="menuitem" href="${esc(url)}" target="_blank" rel="noopener"><span class="tp-ic">${icon(ic)}</span><span><b>${esc(name)}</b><small>${esc(linkHost(url))}</small></span></a>`).join('');
   const item = ([view, label, ic, line]) => `<button type="button" role="menuitem" data-view="${view}" aria-selected="${store.view === view}"><span class="tp-ic">${icon(ic)}</span><span><b>${esc(label)}</b><small>${esc(line)}</small></span></button>`;
-  if (id === 'more') {                                                            // the phone's More: whatever the bar itself doesn't open
-    const onBar = $$('.tabbar [data-view]').map((b) => b.dataset.view);
-    return SECTIONS.flatMap((s) => s.subs).filter(([v]) => !onBar.includes(v)).map(item).join('');
-  }
   return SECTIONS.find((s) => s.id === id).subs.map(item).join('');
 }
 
@@ -6862,7 +6865,7 @@ function navMenu(from, { focus = false } = {}) {
   if (!from) return;
   const sheet = !!from.closest('.tabbar');
   pop.classList.toggle('sheet', sheet);
-  pop.classList.toggle('wide', ['courses', 'links'].includes(from.dataset.menu));
+  pop.classList.toggle('wide', from.dataset.menu === 'courses');
   pop.innerHTML = menuItems(from.dataset.menu);
   pop.dataset.for = from.dataset.menu;
   const r = from.getBoundingClientRect();
@@ -6876,11 +6879,13 @@ function renderSubnav() {
   const host = $('#subnav');
   const id = sectionOf(store.view);
   const section = SECTIONS.find((s) => s.id === id);
-  const subs = id === 'courses' ? [...CAT_GROUPS.map(([key, label]) => ['courses', label, key]), ['compare', 'Compare']] : section ? section.subs : [];
+  const favs = App.catGroup === 'favs';
+  const subs = id === 'courses' ? [['courses', 'Browse', 'all', !favs], ['courses', 'Favourites', 'favs', favs], ['compare', 'Compare', '', true]]
+    : section ? section.subs.map(([view, label]) => [view, label, '', true]) : [];
   host.hidden = subs.length < 2;
   if (host.hidden) { host.innerHTML = ''; return; }
-  const on = (view, key) => store.view === view && (view !== 'courses' || (App.catGroup || 'all') === key);
-  host.innerHTML = subs.map(([view, label, key]) => `<button type="button" data-view="${view}"${key ? ` data-cat-group="${key}"` : ''}${on(view, key) ? ' aria-current="page"' : ''}>${esc(label)}${id === 'courses' && key === 'favs' && catCount(key) ? ` <small>${catCount(key)}</small>` : ''}</button>`).join('');
+  const here = (section.inside || {})[store.view] || store.view;
+  host.innerHTML = subs.map(([view, label, key, on]) => `<button type="button" data-view="${view}"${key ? ` data-cat-group="${key}"` : ''}${on && here === view ? ' aria-current="page"' : ''}>${esc(label)}${key === 'favs' && catCount(key) ? ` <small>${catCount(key)}</small>` : ''}</button>`).join('');
   const cur = host.querySelector('[aria-current]');
   if (cur && host.scrollWidth > host.clientWidth) host.scrollLeft = cur.offsetLeft - (host.clientWidth - cur.offsetWidth) / 2;
 }
@@ -6896,7 +6901,7 @@ function setView(view) {
   // the tab bar's own page reads as selected; a page behind More lights up More
   $$('.tabs [data-view]').forEach((b) => b.setAttribute('aria-selected', String(sectionOf(b.dataset.view) === id)));
   const bar = $$('.tabbar [data-view]');
-  const exact = bar.find((b) => b.dataset.view === view) || (id !== 'term' && bar.find((b) => sectionOf(b.dataset.view) === id));
+  const exact = bar.find((b) => b.dataset.view === view) || bar.find((b) => sectionOf(b.dataset.view) === id);
   bar.forEach((b) => b.setAttribute('aria-selected', String(b === exact)));
   $('#more-btn').classList.toggle('on', !exact);
   navMenu(null);
@@ -7187,7 +7192,7 @@ function bindEvents() {
     let timer = null;
     const later = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
     $$('.tabs button').forEach((b) => {
-      b.addEventListener('mouseenter', () => later(() => navMenu(b.dataset.menu && SECTIONS.some((x) => x.id === b.dataset.menu && (x.subs.length > 1 || x.id === 'courses' || x.id === 'links')) ? b : null), $('#nav-pop').hidden ? 90 : 0));
+      b.addEventListener('mouseenter', () => later(() => navMenu(b.dataset.menu && SECTIONS.some((x) => x.id === b.dataset.menu && x.subs.length > 1) ? b : null), $('#nav-pop').hidden ? 90 : 0));
       b.addEventListener('mouseleave', () => later(() => navMenu(null), 220));
       b.addEventListener('click', () => clearTimeout(timer));      // a menu still on its way mustn't land on the page you just opened
     });
@@ -7560,6 +7565,7 @@ function bindEvents() {
   $('#cat-search').addEventListener('input', () => { App.catalogLimit = 80; renderCatalog(); });
   $('#cat-subject').addEventListener('change', () => { App.catalogLimit = 80; renderCatalog(); });
   $$('#cat-level button').forEach((b) => b.addEventListener('click', () => { setCatLevel(b.dataset.level); App.catalogLimit = 80; renderCatalog(); }));
+  $('#cat-group').addEventListener('change', (e) => { App.catGroup = e.target.value; App.catSub = ''; App.catMinor = null; App.catalogLimit = 80; App.catOff = false; renderCatalog(); renderSubnav(); });
   $('#cat-finder').addEventListener('click', () => { setCatSettings(false); openFinder(); });
   $('#cat-head').addEventListener('click', (e) => {
     const sub = e.target.closest('[data-cat-sub]');

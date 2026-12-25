@@ -15,7 +15,7 @@ Once the schedule is out, the card under your timetable switches from registrati
 
 ## Every final of the term
 
-**This term → Finals** lists all finals by day. Use it to
+**Timetable → Finals** lists all finals by day. Use it to
 
 - search a course, an instructor or a room,
 - tick **Only my courses** for a clean list of yours,
