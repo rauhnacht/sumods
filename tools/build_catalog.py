@@ -28,7 +28,9 @@ def main():
             if course.get("credits") is not None:
                 entry["credits"] = course["credits"]
             entry["terms"].append(term["code"])
-    out = {"schema": 1, "terms": [t["code"] for t in index["terms"]], "courses": catalog}
+    codes = [t["code"] for t in index["terms"]]
+    out = {"schema": 1, "terms": codes, "syllabi": [c for c in codes if (DATA / f"{c}-syllabi.json").exists()],   # terms with grading
+           "courses": catalog}
     (DATA / "catalog.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(catalog)} courses across {len(out['terms'])} terms -> data/catalog.json")
 

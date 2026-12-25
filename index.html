@@ -48,6 +48,7 @@
     <span>You're looking at a shared timetable.</span>
     <label id="preview-events" hidden><input type="checkbox" id="preview-events-cb" checked> Add its <span id="preview-events-n">0</span> custom event(s) as well</label>
     <button class="btn primary" id="preview-keep" type="button">Save as mine</button>
+    <button class="btn" id="preview-friend" type="button">Compare as a friend</button>
     <button class="btn quiet" id="preview-drop" type="button">Back to my timetable</button>
   </div>
 
@@ -154,11 +155,13 @@
         <button type="button" data-level="gr" aria-pressed="false">Graduate</button>
         <button type="button" data-level="prep" aria-pressed="false">Prep</button>
       </div>
+      <button type="button" class="btn small cat-grade-btn" id="cat-grade-btn" aria-expanded="false" aria-controls="cat-grading">Grading</button>
       <label class="cat-check"><input type="checkbox" id="cat-nopre"> No prerequisites</label>
       <label class="cat-check"><input type="checkbox" id="cat-nottaken"> Hide taken</label>
       <button type="button" class="btn small" id="cat-finder">Find what fits my week</button>
       <span class="cat-sub" id="cat-count"></span>
     </div>
+    <div id="cat-grading" hidden></div>
     <div class="catalog" id="catalog"></div>
   </section>
 
@@ -182,6 +185,14 @@
 
   <section class="view" id="view-programmes" hidden>
     <div id="programmes-body"></div>
+  </section>
+
+  <section class="view" id="view-compare" hidden>
+    <div id="compare-body"></div>
+  </section>
+
+  <section class="view" id="view-friends" hidden>
+    <div id="friends-body"></div>
   </section>
 
   <section class="view" id="view-tools" hidden>
@@ -286,6 +297,7 @@
       <select class="select" id="fd-subj"></select>
       <select class="select" id="fd-level"><option value="">All levels</option><option value="UG">Undergraduate</option><option value="GR">Graduate</option><option value="PREP">Preparatory</option></select>
       <select class="select" id="fd-req"></select>
+      <select class="select" id="fd-grading" aria-label="Grading"></select>
     </div>
     <div class="fd-toggles">
       <label><input type="checkbox" id="fd-move" checked> Allow moving my sections</label>

@@ -72,6 +72,10 @@ scraper/seats.py     seat availability per CRN
   have: as your sections are, or after moving some of them (it names the moves). Filter by
   subject, level, seats left, and by which of your programme's requirements a course counts
   toward; Add applies any moves in one step, with Undo.
+- **Grading** — filter courses by what their syllabus asks (no final, mostly projects, no attendance
+  requirement) and compare up to three side by side. A term without syllabi yet uses the newest earlier one's
+- **How fast sections filled** — per section, from earlier registrations (`data/seat-history.json`)
+- **Friends** — paste friends' share links to see common free hours and shared classes; kept in the browser
 - **Seats** — capacity and remaining seats per section in the course panel, the section
   pickers, the CRN list and the registration table; a full section you picked gets a warning,
   and the auto-picker and optimiser steer around full sections. With the optional live
@@ -261,6 +265,11 @@ Seat counts live on BannerWeb's detailed class information page
 Availability" table. A browser can't read that page from another site, so there are two ways
 in:
 
+- **Seat history.** During registration and add/drop each pass is folded into `data/seat-history.json` by
+  `scraper/seat_history.py`: when each section was first seen full, and whether it opened again (last six terms).
+  The `update-seats` workflow stays running in those windows, reads the seats every 15 minutes and starts its own
+  next run, since GitHub starts scheduled runs hours late. Fall 2026-2027 was rebuilt from the commits of its seats
+  file, so it is coarse and has no first day.
 - **The scraper** reads every CRN of the term into `data/<term>-seats.json`
   (`python scraper/seats.py` — 16 parallel requests, capped at 10 a second; each run stops after an 11-minute budget, saves what it has, and the next run continues from where it stopped, so a slow BannerWeb day never loses work). The `update-seats`
   workflow runs it every 30 minutes; with `--auto` it only does the full pass during

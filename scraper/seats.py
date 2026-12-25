@@ -8,12 +8,14 @@ Source: BannerWeb's detailed class information page, one per section
   python scraper/seats.py                          # every CRN of the newest term
   python scraper/seats.py --term 202601 --crns 13602 10190
   python scraper/seats.py --auto                   # skip unless it's a registration window or a day has passed
+  python scraper/seats.py --in-window              # exit 0 during registration / add/drop, else 1
   python scraper/seats.py --html detail.html       # parse a saved page
 
 Writes data/<term>-seats.json. One run is one request per section, so it is rate limited
 (default 4 requests a second across 4 workers). --auto runs every time during registration
 and add/drop (dates from data/<term>-calendar.json) and at most once a day otherwise, which
-is what the GitHub workflow uses.
+is what the GitHub workflow uses. During registration and add/drop each pass is also folded into
+data/seat-history.json (see seat_history.py): how fast every section filled.
 """
 from __future__ import annotations
 
@@ -28,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import seat_history  # noqa: E402
 from scrape import clean, make_session, active_term_code  # noqa: E402
 
 
@@ -108,6 +111,7 @@ def main(argv=None) -> int:
     ap.add_argument("--budget", type=float, default=11.0,
                     help="minutes to spend before writing what we have (default 11; 0 = no limit)")
     ap.add_argument("--auto", action="store_true", help="only run in registration/add-drop windows or once a day")
+    ap.add_argument("--in-window", action="store_true", help="only answer: is it registration or add/drop now?")
     ap.add_argument("--html", help="parse a saved detail page and print the result")
     args = ap.parse_args(argv)
 
@@ -122,10 +126,12 @@ def main(argv=None) -> int:
     previous = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
     now = dt.datetime.now(dt.timezone.utc)
 
+    cal_path = data_dir / f"{term}-calendar.json"
+    calendar = json.loads(cal_path.read_text(encoding="utf-8")) if cal_path.exists() else {}
+    today = (now + dt.timedelta(hours=3)).date()          # Istanbul
+    if args.in_window:
+        return 0 if in_window(calendar, today) else 1
     if args.auto:
-        cal_path = data_dir / f"{term}-calendar.json"
-        calendar = json.loads(cal_path.read_text(encoding="utf-8")) if cal_path.exists() else {}
-        today = (now + dt.timedelta(hours=3)).date()          # Istanbul
         full = previous.get("fullPassAt")
         full = dt.datetime.fromisoformat(full.replace("Z", "+00:00")) if full else None
         if not in_window(calendar, today) and full and now - full < dt.timedelta(hours=23) and not previous.get("cursor"):
@@ -147,6 +153,7 @@ def main(argv=None) -> int:
     deadline = time.monotonic() + args.budget * 60 if args.budget > 0 else float("inf")
     seats: dict[str, list[int]] = dict(previous.get("seats") or {})   # failures keep their last value
     attempted = [False] * len(crns)
+    fresh: list[str] = []                                 # the sections this pass really read
     counts = {"ok": 0, "failed": 0}
     started = time.monotonic()
 
@@ -174,6 +181,7 @@ def main(argv=None) -> int:
         with lock:
             if parsed:
                 seats[crn] = parsed["seats"] + parsed.get("waitlist", [])
+                fresh.append(crn)
             counts["ok"] += 1
             done = counts["ok"] + counts["failed"]
             if done % 200 == 0:
@@ -198,6 +206,10 @@ def main(argv=None) -> int:
         else:
             out["cursor"] = (cursor + reached) % len(everything)
     out_path.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
+    hist_path = data_dir / "seat-history.json"
+    history = seat_history.load(hist_path)
+    if seat_history.update(history, term, schedule, calendar, seats, out["updated"], fresh):
+        seat_history.save(hist_path, history)
     print(f"{out_path}: {counts['ok']} refreshed, {counts['failed']} failed, "
           f"{reached}/{len(crns)} reached in {elapsed / 60:.1f} min ({reached / max(elapsed, 0.001):.1f}/s)"
           + ("" if reached >= len(crns) else f" — next run continues from #{out['cursor']}"))

@@ -1427,3 +1427,80 @@ details.tool-card > summary { cursor: pointer; }
 
 footer .credits, .home-foot .credits { display: block; margin-top: 10px; }
 #search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+
+/* grading bars: exams share the blue (final darker, midterms lighter); the values are always written beside them */
+:root { --gk-final: #257de0; --gk-mid: #9cc4f2; --gk-work: #00b894; --gk-proj: #f47230; --gk-pres: #8a94a6; --gk-other: #cfd6e1; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gk-final: #338ced; --gk-mid: #a9cdf5; --gk-work: #00a888; --gk-proj: #e76624; --gk-pres: #7d8799; --gk-other: #465268; } }
+:root[data-theme="dark"] { --gk-final: #338ced; --gk-mid: #a9cdf5; --gk-work: #00a888; --gk-proj: #e76624; --gk-pres: #7d8799; --gk-other: #465268; }
+.gk-final { background: var(--gk-final); } .gk-mid { background: var(--gk-mid); } .gk-work { background: var(--gk-work); }
+.gk-proj { background: var(--gk-proj); } .gk-pres { background: var(--gk-pres); } .gk-other { background: var(--gk-other); }
+.gb { display: flex; gap: 2px; height: 12px; }
+.gb span { min-width: 3px; }
+.gb span:first-child { border-radius: 4px 0 0 4px; }
+.gb span:last-child { border-radius: 0 4px 4px 0; }
+.gb span:only-child { border-radius: 4px; }
+.gb-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); margin: 7px 0 4px; }
+.gb-legend b { color: var(--ink); }
+.gb-legend i, .cmp-table .gk { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+.gb-sec { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin: 8px 0 4px; }
+.grading, .seat-hist { margin: 14px 0; }
+.grading h3, .seat-hist h3 { font-size: 14px; margin: 0 0 7px; }
+.grading .cat-sub, .seat-hist .cat-sub { margin: 4px 0; }
+.seat-hist summary { cursor: pointer; font-size: 13.5px; font-weight: 600; padding: 4px 0; }
+.seat-hist .hist-more summary { font-weight: 500; color: var(--ink-2); }
+.seat-hist .sec-table { margin: 4px 0 8px; }
+.cat-grade-btn.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+#cat-grading { margin: 0 0 12px; }
+#cat-grading .cat-chips { margin-bottom: 6px; align-items: center; }
+#cat-grading .cat-sub { margin: 0; }
+.cat-grade { padding: 0 12px 11px; max-width: 560px; }
+.cat-grade .cat-sub { display: block; margin-top: 4px; }
+.cat-grade .gb { height: 8px; }
+.cmp-pick { flex: none; }
+.cmp-add { display: flex; gap: 8px; margin: 0 0 12px; max-width: 420px; }
+.cmp-add .fd-input { flex: 1; min-width: 0; }
+.cmp-table { min-width: calc(110px + var(--cols) * 170px); table-layout: fixed; }
+.cmp-table thead td, .cmp-table tbody th { width: 128px; }
+.cmp-table small { display: block; font-size: 12.5px; font-weight: 400; color: var(--ink-2); }
+.cmp-table thead td { border-top: 0; }
+.cmp-head { display: flex; gap: 6px; align-items: start; justify-content: space-between; }
+.cmp-code { border: 0; background: none; padding: 0; font-size: 16px; font-weight: 700; text-align: left; }
+.cmp-code:hover { color: var(--accent); }
+.cmp-n { font-size: 16px; }
+.crn-early { display: block; font-size: 12px; color: var(--ink-2); font-weight: 400; }
+
+/* friends: one strip per person and day */
+.fr-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.fr-chip { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 99px; background: var(--surface); padding: 2px 6px 2px 4px; }
+.fr-chip button:first-child { border: 0; background: none; font-weight: 600; font-size: 14px; padding: 5px 6px; display: inline-flex; align-items: center; gap: 7px; }
+.fr-chip i { width: 12px; height: 12px; border-radius: 4px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--fg); }
+.fr-chip.off button:first-child { color: var(--ink-3); text-decoration: line-through; }
+.fr-chip.off i { background: none; }
+.fr-add form { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+#fr-link { flex: 3 1 220px; min-width: 0; } #fr-name { flex: 1 1 110px; min-width: 0; }
+.fr-free-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.fr-free-table th { text-align: left; vertical-align: top; width: 104px; padding: 8px 8px 8px 0; font-weight: 600; }
+.fr-free-table td { padding: 6px 0; }
+.fr-free-table tr + tr > * { border-top: 1px solid var(--rule); }
+.fr-free-table small { display: block; margin-top: 3px; }
+.fr-gap { display: inline-block; border: 1px solid var(--ok); color: var(--ok); border-radius: 7px; padding: 1px 8px; margin: 2px 2px 2px 0; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.fr-gap.here { background: var(--ok); color: var(--surface); }
+.fr-day { padding: 8px 0 10px; }
+.fr-day + .fr-day { border-top: 1px solid var(--rule); }
+.fr-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; }
+.fr-name { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+.fr-track { position: relative; height: 26px; }
+.fr-axis .fr-track { height: 18px; font-size: 11px; color: var(--ink-3); }
+.fr-axis .fr-track span { position: absolute; }
+.fr-free { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ok) 20%, transparent); }
+.fr-blk { position: absolute; top: 2px; bottom: 2px; border: 1px solid var(--edge); border-radius: 5px; background: var(--bg); color: var(--fg); font-size: 11.5px; font-weight: 600; font-stretch: 85%; line-height: 20px; padding: 0 4px; overflow: hidden; white-space: nowrap; text-align: left; }
+.fr-key { font-size: 12.5px; color: var(--ink-2); margin: 8px 0 0; }
+.fr-key .fr-free { position: static; display: inline-block; width: 16px; height: 10px; border-radius: 3px; }
+.fr-course { padding: 8px 0; font-size: 14px; }
+.fr-course + .fr-course { border-top: 1px solid var(--rule); }
+.fr-course small { display: block; font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+.td-friends { display: grid; gap: 6px; align-content: center; height: 100%; width: 100%; }
+.td-friends div { position: relative; height: 20px; border-radius: 5px; background: var(--surface-2); }
+.td-friends u { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: var(--bg); border: 1px solid var(--edge); }
+.td-friends em { position: absolute; top: -3px; bottom: -3px; left: 24%; width: 21%; background: color-mix(in srgb, var(--ok) 26%, transparent); }
+@media (max-width: 640px) { .cmp-table thead td, .cmp-table tbody th { width: 120px; } .fr-row { grid-template-columns: 56px minmax(0, 1fr); } .fr-name { font-size: 12px; } .fr-free-table th { width: 88px; } }

@@ -745,7 +745,7 @@ async function plansTest() {
   await p.click('.tabs [data-view="tools"]');
   const cards = await p.$$eval('#tools-body .tcard', (n) => n.map((c) => [!!c.querySelector('.td').children.length, c.querySelector('h4 button').textContent]));
   await p.click('.tcard-guide >> nth=0'); await p.waitForSelector('.guide h1');
-  check('the Tools page draws a card per tool, and a card\'s Guide opens the guide, not the tool', cards.length === 7 && cards.every(([d]) => d) && await p.evaluate(() => store.view === 'guides' && location.hash === '#guide/grades-and-attendance'), JSON.stringify(cards));
+  check('the Tools page draws a card per tool, and a card\'s Guide opens the guide, not the tool', cards.length === 9 && cards.every(([d]) => d) && await p.evaluate(() => store.view === 'guides' && location.hash === '#guide/grades-and-attendance'), JSON.stringify(cards));
   await p.click('.tabs [data-view="links"]');
   const links = await p.$$eval('#links-body a.tool-tile', (n) => n.map((l) => [l.getAttribute('href'), l.target, l.rel]));
   check('Student links open the university\'s own sites in a new tab', links.length === 10 && links.every(([h, tg, rel]) => /^https:\/\/([a-z]+\.)*(sabanciuniv\.edu|sabanciuniv\.libcal\.com|mail\.google\.com)\//.test(h) && tg === '_blank' && rel === 'noopener')
@@ -796,13 +796,96 @@ async function syllabusTest() {
   return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
 }
 
+/* Finding courses by how they're graded, comparing them, how fast sections filled, and friends' weeks. */
+async function choosingTest() {
+  const log = []; const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'}  ${n}${ok ? '' : `  [${x}]`}`);
+  const b = await chromium.launch(launchOptions());
+  const p = await (await b.newContext({ viewport: { width: 1300, height: 950 } })).newPage();
+  await p.clock.setFixedTime(new Date('2026-12-13T15:00:00+03:00'));
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto('file://' + path.resolve(root, 'dist/sumods.html')); await p.waitForSelector('#grid .tt');
+  // made-up data, so the numbers don't move with the real files
+  await p.evaluate(() => {
+    const c = (name, weight, count = 1) => ({ name, weight, count });
+    App.syllabi = { term: store.term, courses: {
+      'CS 201': { A: { comps: [c('Final', 40), c('Midterm', 40, 2), c('Attendance', 20)] }, B: { comps: [c('Final', 40), c('Midterm', 40, 2), c('Attendance', 20)] } },
+      'MATH 101': { A: { comps: [c('Group Project', 60), c('Quiz', 40, 4)], notes: ['A medical report is needed to attend a make-up exam. Attendance to the labs is not mandatory.'] } },
+      'NS 101': { A: { comps: [c('Presentation', 50), c('Midterm', 50)], notes: ['Late work loses points. Attendance is mandatory.'] } } } };
+    App.exams = { byCode: new Map() };
+    App.seatHistory = { terms: {
+      202502: { days: ['2026-02-10', '2026-02-11'], addDrop: ['2026-02-25', '2026-02-26'], checks: 9, first: '2026-02-11T05:00Z', last: '2026-02-26T20:00Z', courses: {
+        'CS 201': { '': { A: { c: 50, t: 50, f: '2026-02-11T07:15Z', p: '2026-02-11T07:00Z' } }, R: { A1: { c: 20, t: 9 } } }, 'MATH 101': { '': { A: { c: 50, t: 12 } } } } } } };
+    App.extras = { term: store.term, old: [], ready: Promise.resolve() };
+    setView('courses');
+  });
+  const codes = () => p.$$eval('#catalog .cat-item', (n) => n.map((x) => x.dataset.code).join(','));
+  await p.click('#cat-grade-btn');
+  await p.click('[data-grade-f="nofinal"]');
+  check('"No final exam" keeps only courses known to have none', await codes() === 'MATH 101,NS 101', await codes());
+  await p.click('[data-grade-f="noatt"]');
+  check('"No attendance requirement" reads the syllabus notes too, line by line', await codes() === 'MATH 101', await codes());
+  check('the button counts the filters that are on', /Grading \(2\)/.test(await p.textContent('#cat-grade-btn')));
+  await p.click('[data-cmp-pick="MATH 101"]'); await p.click('[data-grade-f="noatt"]'); await p.click('[data-cmp-pick="NS 101"]');
+  await p.click('#cat-grading [data-view="compare"]');
+  const table = (await p.textContent('.cmp-table')).replace(/\s+/g, ' ');
+  check('two picked courses sit side by side', /MATH 101/.test(table) && /NS 101/.test(table) && /60%/.test(table) && /Attendance is mandatory\./.test(table) && !/Late work/.test(table), table);
+  await p.fill('#cmp-q', 'cs201'); await p.press('#cmp-q', 'Enter');
+  check('a typed code joins, up to three', await p.locator('.cmp-table thead th').count() === 3 && await p.locator('#cmp-q').count() === 0);
+  check('how it filled last time is in the comparison', /Full by day 2, 10:15/.test(await p.textContent('.cmp-table')), await p.textContent('.cmp-table'));
+  await p.click('[data-cmp-drop="CS 201"]');
+  check('a column can be dropped', await p.locator('.cmp-table thead th').count() === 2);
+  await p.evaluate(() => openCourseDialog('CS 201'));
+  const dlg = (await p.textContent('#course-body')).replace(/\s+/g, ' ');
+  check('the course panel shows the grading once for sections graded alike', await p.locator('#course-body .gb').count() === 1 && /Midterm \(2\) 40%/.test(dlg), dlg.slice(0, 400));
+  check('and how fast each section filled, saying the first day is missing', /Full by day 2, 10:15/.test(dlg) && /Recitation: 0 of 1 section filled/.test(dlg) && /first registration day wasn't recorded/.test(dlg), dlg.slice(-500));
+  await p.click('#dlg-course [data-close]');
+  await p.evaluate(() => { addCourse('CS 201'); openCrnDialog(); });
+  check('the CRN list marks lectures that went during registration last time', /Full by day 2, 10:15 in Spring 2025-2026/.test(await p.textContent('#crn-body')), await p.textContent('#crn-body'));
+  await p.click('#dlg-crn [data-close]');
+  await p.evaluate(() => openFinder());
+  await p.selectOption('#fd-grading', 'nofinal');
+  await p.waitForFunction(() => /fit/.test(document.querySelector('#fd-status').textContent));
+  check('the course finder filters by grading too', /of 2 courses fit/.test(await p.textContent('#fd-status')), await p.textContent('#fd-status'));
+  await p.click('#dlg-finder [data-close]');
+
+  // friends: everyone's week from their links
+  await p.evaluate(() => {
+    const t = tt(); t.order = []; t.courses = {}; t.custom = [{ id: 'a', title: 'Mine', day: 0, start: 520, end: 630 }, { id: 'b', title: 'Mine too', day: 0, start: 820, end: 930 }];
+    setView('friends');
+  });
+  await p.fill('#fr-link', 'here you go https://sumods.com/#share/202601/99999/e=0,520,630,1,Yoga,Gym~0,760,870,1,Run, see you');
+  await p.fill('#fr-name', 'Ece <i>'); await p.press('#fr-name', 'Enter');
+  const monday = () => p.$$eval('.fr-free-table tr:first-child .fr-gap', (n) => n.map((x) => x.textContent + (x.classList.contains('here') ? '*' : '')).join(' '));
+  check('free hours in common, and the ones with everybody on campus', await monday() === '10:40–12:40* 15:40–18:30', await monday());
+  check('names are shown as typed, and a section that is gone is reported', /Ece <i>: 1 section no longer/.test(await p.textContent('#friends-body')) && await p.locator('.fr-chip i i, .fr-name i').count() === 0);
+  const crns = await p.evaluate(() => Object.values(bestCombo(App.idx.byCode.get('CS 201')).sel).join('.'));
+  await p.evaluate(() => addCourse('CS 201'));
+  await p.evaluate(() => { store.friends[0].name = 'Ece'; });
+  const mine = await p.evaluate(() => crnRows().map((r) => r.crn).join('.'));
+  await p.fill('#fr-link', `#share/202601/${mine}`); await p.fill('#fr-name', 'ece'); await p.press('#fr-name', 'Enter');
+  check('a new link under the same name replaces the old one', await p.locator('.fr-chip').count() === 1 && /Same sections/.test(await p.textContent('.fr-course')) && crns.length > 0, await p.textContent('#friends-body'));
+  await p.click('[data-fr-toggle]');
+  check('a friend can be left out for now', await p.locator('.fr-week').count() === 0 && await p.locator('.fr-chip.off').count() === 1);
+  await p.click('.fr-chip [data-fr-drop]');
+  check('and removed', await p.locator('.fr-chip').count() === 0);
+  await p.fill('#fr-link', 'https://example.com'); await p.press('#fr-link', 'Enter');
+  check('anything but a share link is refused', await p.evaluate(() => store.friends.length) === 0);
+  // from an opened link
+  await p.evaluate((x) => { location.hash = `#share/202601/${x}`; }, mine); await p.reload(); await p.waitForSelector('#preview-banner:not([hidden])');
+  await p.click('#preview-friend');
+  check('an opened link goes to Friends with the link filled in', await p.inputValue('#fr-link').then((v) => v.includes(mine)) && await p.evaluate(() => document.activeElement.id === 'fr-name' && !App.preview));
+  console.log(log.join('\n')); console.log('errors:', errs.length ? errs : 'none');
+  await b.close();
+  return log.some((l) => l.startsWith('FAIL')) || errs.length ? 1 : 0;
+}
+
 (async () => {
   const teardown = setup();
   let failed = 0;
   try {
     // node tests/ui3.js plansTest gradesTest … runs only those
     const only = process.argv.slice(2);
-    const all = { featuresTest, doubleMajorTest, minorsTest, rulesTest, deptRulesTest, todayTest, round27Test, finalsCardTest, takenFinderTest, gradesTest, syllabusTest, suSyllabiTest, plansTest };
+    const all = { featuresTest, doubleMajorTest, minorsTest, rulesTest, deptRulesTest, todayTest, round27Test, finalsCardTest, takenFinderTest, gradesTest, syllabusTest, suSyllabiTest, plansTest, choosingTest };
     for (const [name, test] of Object.entries(all)) if (!only.length || only.includes(name)) failed += await test();
   } finally {
     teardown();

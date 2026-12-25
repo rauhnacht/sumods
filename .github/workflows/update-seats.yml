@@ -1,37 +1,57 @@
 name: Update seats
 
-# Every 30 minutes; the script itself only does a full pass during registration and add/drop
-# (dates from data/<term>-calendar.json) and once a day otherwise.
+# Once a day most of the term. During registration and add/drop (dates from data/<term>-calendar.json) a run
+# stays for most of an hour, reads every section's seats each quarter of an hour, and starts the next run as it
+# ends: GitHub starts scheduled runs hours late, and how fast sections fill is only worth having if it's watched.
+# scraper/seats.py keeps that in data/seat-history.json.
 on:
   schedule:
-    - cron: "*/15 * * * *"   # every 15 min; --auto below keeps this to once a day outside registration/add-drop
+    - cron: "*/15 * * * *"   # --auto below keeps this to one pass a day outside registration/add-drop
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write             # to start the next run during registration
 
 concurrency:
-  group: sumods-data-write
+  group: sumods-seats        # its own group: an hour-long run mustn't hold up the other data jobs
   cancel-in-progress: false
 
 jobs:
   seats:
     runs-on: ubuntu-latest
-    timeout-minutes: 25   # safety net only; seats.py stops itself after --budget (11 min) and saves
+    timeout-minutes: 80      # safety net only; a pass stops itself after --budget (11 min) and saves
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r scraper/requirements.txt
-      - run: python -u scraper/seats.py --auto
-      - name: Commit
+      - name: Read the seats
         run: |
-          if [ -n "$(git status --porcelain data)" ]; then
-            git config user.name "sumods-bot"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data
-            git commit -m "data: seats $(date -u +%H:%MZ)"
-            git pull --rebase
-            git push
+          git config user.name "sumods-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          end=$(( $(date +%s) + 50 * 60 ))
+          while true; do
+            python -u scraper/seats.py --auto || echo "::warning::this pass failed"
+            if [ -n "$(git status --porcelain data)" ]; then
+              git add data
+              git commit -qm "data: seats $(date -u +%H:%MZ)"
+              for try in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done
+            fi
+            python scraper/seats.py --in-window || break
+            wait=$(( 900 - $(date +%s) % 900 ))              # to the next quarter of an hour
+            [ $(( $(date +%s) + wait )) -lt $end ] || break
+            sleep $wait
+          done
+          git fetch -q origin "$GITHUB_REF_NAME"
+          [ "$(git rev-list --count FETCH_HEAD..HEAD)" = 0 ]   # red if something read here never got pushed
+      - name: Start the next run while registration is on
+        if: ${{ !cancelled() }}    # a failed pass must not end the watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if python scraper/seats.py --in-window; then
+            sleep $(( 900 - $(date +%s) % 900 ))
+            gh workflow run update-seats.yml --ref "$GITHUB_REF_NAME"
           fi

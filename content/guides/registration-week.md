@@ -23,6 +23,7 @@ Registration at Sabancı happens on SUIS, over a few registration days set in th
 - Open **CRNs** and keep the list on your phone. It's grouped by the day each course opens for you, so you can go through it in order.
 
 ![Tap a CRN to copy it.](tt-crns.webp)
+- See what went early last time. A course's panel lists when each section filled in earlier terms, and the CRN list marks lectures that were full before registration ended. Register those first.
 - Note the sections that were nearly full — the seat counts are in the section pickers and the course panel.
 
 ## On the day

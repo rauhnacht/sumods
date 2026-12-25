@@ -1770,6 +1770,7 @@ function icon(name) {
     bus: '<rect x="2.5" y="2.5" width="11" height="9.5" rx="1.8"/><path d="M2.5 7.8h11M8 2.5v5.3M4.5 12v1.6M11.5 12v1.6M5 10v.1M11 10v.1"/>',
     ball: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2v12M3.9 3.6c2.4 2.4 2.4 6.4 0 8.8M12.1 3.6c-2.4 2.4-2.4 6.4 0 8.8"/>',
     out: '<path d="M6.5 3.5H4A1.5 1.5 0 002.5 5v7A1.5 1.5 0 004 13.5h7a1.5 1.5 0 001.5-1.5V9.5M9.5 2.5h4v4M13.3 2.7L7.5 8.5"/>',
+    people: '<circle cx="6" cy="5.3" r="2.4"/><path d="M1.8 13c.2-2.5 1.9-4 4.2-4s4 1.5 4.2 4M10.4 3.2a2.4 2.4 0 010 4.3M11.6 9.3c1.5.5 2.4 1.8 2.6 3.7"/>',
     target: '<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/>',
     edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
   };
@@ -1976,6 +1977,8 @@ function renderCatalog() {
   if (subj !== 'all') list = list.filter((c) => c.subj === subj);
   if (level !== 'all') list = list.filter((c) => c.level === ({ ug: 'UG', gr: 'GR', prep: 'PREP' })[level]);
   if ($('#cat-nopre').checked) list = list.filter((c) => courseInfo(c.code) && !requirementGroups(c.code).length);
+  renderGradeFilters();
+  if (App.catGrade.size) list = list.filter((c) => gradePasses(c.code, App.catGrade));
   if ($('#cat-nottaken').checked) { const taken = takenCourses(); list = list.filter((c) => !taken.has(c.code)); }
   App.catalogList = list;
   const shown = list.slice(0, App.catalogLimit);
@@ -2000,9 +2003,11 @@ function renderCatalog() {
             <span class="cat-sub">${esc([facts(c.code), parts, c.instructors.slice(0, 2).join(', ')].filter(Boolean).join(' · '))}</span>
           </span>
         </button>
+        ${App.catGradeOpen && courseGrading(c.code) ? `<button type="button" class="chip-btn cmp-pick" data-cmp-pick="${esc(c.code)}" aria-pressed="${pickedCourses().includes(c.code)}">Compare</button>` : ''}
         ${favBtn(c.code)}
         <button type="button" class="btn${added ? ' quiet' : ''}" data-act="add">${added ? 'Remove' : 'Add'}</button>
       </div>
+      ${App.catGradeOpen ? listGrading(c.code) : ''}
       <div class="cat-body">${isOpen ? courseDetailHTML(c) : ''}</div>
     </div>`;
   }).join('') + (list.length > shown.length
@@ -2024,6 +2029,7 @@ function linkCodes(text) {
 }
 
 function courseDetailHTML(course, { heading = false } = {}) {
+  loadExtras();
   const info = courseInfo(course.code) || {};
   const meta = [];
   const creditMeta = creditText(course.credits, info.ects || ectsOf(course.code));
@@ -2059,6 +2065,7 @@ function courseDetailHTML(course, { heading = false } = {}) {
     ${offeringHistory(course.code) ? `<p class="detail-extra"><b>Offered</b> ${esc(offeringHistory(course.code))}</p>` : ''}
     ${examHTML}
     ${extras.map(([label, value]) => `<p class="detail-extra"><b>${esc(label)}</b> ${/^(Prerequisite|Corequisite)$/.test(label) ? linkCodes(value) : esc(value)}</p>`).join('')}
+    ${gradingHTML(course)}
     ${prereqGraphSVG(course.code)}
     ${workloadHTML(course)}
     <div class="detail-links">${links.join('')}</div>
@@ -2078,7 +2085,8 @@ function courseDetailHTML(course, { heading = false } = {}) {
         <td><a href="${esc(syllabusURL(course, comp, s.group))}" target="_blank" rel="noopener">syllabus</a></td>
         ${LIVE_SEATS && !course.offTerm ? `<td><button type="button" class="btn quiet alert-btn${isWatched(s.crn) ? ' on' : ''}" data-alert="${esc(s.crn)}" data-label="${esc(`${course.code} ${s.group}`)}" title="Get a notification when a seat opens">${isWatched(s.crn) ? 'Alert on' : 'Notify me'}</button></td>` : ''}
       </tr>`).join('')}
-    </table>`).join('')}`;
+    </table>`).join('')}
+    ${seatHistoryHTML(course)}`;
 }
 
 /** ECTS for a course from whatever we have: course info, programme table, transcript. */
@@ -2198,7 +2206,10 @@ function openCourseDialog(code, { keepPolling = false } = {}) {
   if (!App.union) ensureUnion().then(() => { if ($('#dlg-course').open) openCourseDialog(code, { keepPolling: true }); });
   const added = !!entry(code);
   $('#course-dlg-title').textContent = `${course.code} ${course.title}`;
+  // seats refresh in the background: lists you opened stay open
+  const open = $('#dlg-course').open && $('#course-add').dataset.code === code ? $$('#course-body details').map((d) => d.open) : [];
   $('#course-body').innerHTML = (course.offTerm ? `<p class="course-note muted">Not offered in ${esc(App.idx.name)} — this is its catalog entry.</p>` : '') + courseDetailHTML(course);
+  if (open.length) $$('#course-body details').forEach((d, i) => { if (open.length > i) d.open = open[i]; });
   $('#course-add').textContent = course.offTerm ? `Not offered in ${App.idx.name}` : added ? 'Remove from timetable' : 'Add to timetable';
   $('#course-add').disabled = !!course.offTerm;
   $('#course-add').dataset.code = code;
@@ -3594,15 +3605,21 @@ function crnRows() {
     const reg = registrationDay(code);
     for (const comp of course.components) {
       const sec = App.idx.byCrn.get(e.sel[comp.type]);
-      if (sec) rows.push({ crn: sec.crn, label: `${comp.code} ${sec.group}`, day: needsApproval(code) ? 'approval' : reg && reg.day });
+      const last = sec && comp === (course.lecture || course.components[0]) ? lastFill(code) : null;
+      if (sec) rows.push({ crn: sec.crn, label: `${comp.code} ${sec.group}`, fill: last && last.early ? `${last.text} in ${termLabel(last.term)}` : '', day: needsApproval(code) ? 'approval' : reg && reg.day });
     }
   }
   return rows;
 }
 
 function openCrnDialog() {
+  renderCrns();
+  $('#dlg-crn').showModal();
+  loadExtras().then(() => { if ($('#dlg-crn').open && !$('#crn-paste').value) renderCrns(); });      // for the "filled early" tags
+}
+
+function renderCrns() {
   const rows = crnRows();
-  const dlg = $('#dlg-crn');
   $('#crn-body').innerHTML = `
     <p>Tap a CRN to copy it — BannerWeb's add/drop worksheet takes them one box at a time.</p>
     <div class="crn-list">${(() => {
@@ -3614,7 +3631,7 @@ function openCrnDialog() {
         if (!list.length) return '';
         const heading = !grouped ? '' : `<h3 class="side-head">${day === 'approval' ? 'Special approval — request, don\'t register' : day ? `Day ${day}` : 'Not on the registration list'}</h3>`;
         return heading + list.map((r) => `<button class="crn-row" type="button" data-crn="${esc(r.crn)}">
-          <span class="crn-num">${esc(r.crn)}</span><span class="crn-for">${esc(r.label)}</span>${seatBadge(r.crn)}<span class="crn-copy">copy</span>
+          <span class="crn-num">${esc(r.crn)}</span><span class="crn-for">${esc(r.label)}${r.fill ? `<small class="crn-early">${esc(r.fill)}</small>` : ''}</span>${seatBadge(r.crn)}<span class="crn-copy">copy</span>
         </button>`).join('');
       }).join('');
     })()}</div>
@@ -3624,7 +3641,6 @@ function openCrnDialog() {
     <div class="dlg-foot" style="padding-left:0;padding-right:0">
       <button class="btn primary" id="crn-load" type="button">Load these CRNs</button>
     </div>`;
-  dlg.showModal();
 }
 
 async function copyText(text) {
@@ -5288,6 +5304,7 @@ function openFinder() {
   const subjects = [...new Set([...App.idx.byCode.values()].map((c) => c.subj))].sort();
   $('#fd-subj').innerHTML = '<option value="">All subjects</option>' + subjects.map((s) => `<option>${esc(s)}</option>`).join('');
   $('#fd-req').innerHTML = finderRequirementOptions();
+  $('#fd-grading').innerHTML = '<option value="">Any grading</option>' + GRADE_FILTERS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
   $('#fd-results').innerHTML = '';
   $('#dlg-finder').showModal();
   runFinder();
@@ -5299,6 +5316,9 @@ async function runFinder() {
   const subj = $('#fd-subj').value;
   const level = $('#fd-level').value;
   const req = $('#fd-req').value;
+  const grading = $('#fd-grading').value;
+  if (grading) await loadExtras();
+  if (run !== App.finderRun) return;
   const move = $('#fd-move').checked;
   const seatsOnly = $('#fd-seats').checked;
   const hideTaken = $('#fd-taken').checked;
@@ -5308,6 +5328,7 @@ async function runFinder() {
     if (entry(c.code) || (subj && c.subj !== subj) || (level && c.level !== level)) return false;
     if (q && !fold(`${c.code} ${c.title}`).includes(q) && !fold(c.code.replace(/\s+/g, '')).includes(q)) return false;
     if (!countsToward(c.code, req)) return false;
+    if (grading && !gradePasses(c.code, [grading])) return false;
     if (hideTaken && taken.has(c.code)) { hidden += 1; return false; }
     return true;
   }).sort((a, b) => naturalKey(a.code).localeCompare(naturalKey(b.code)));
@@ -5910,13 +5931,444 @@ function renderAsk() {
       <p class="cat-sub">You can edit it before copying. AI assistants get course rules wrong: check what they say against Programmes and BannerWeb.</p></div></div>`;
 }
 
+/* ------------------------------------------------- how a course is graded */
+
+/* Grading from the syllabi the site has read (data/<term>-syllabi.json). A term without them yet falls back on
+   the newest earlier term's for the same course, and says which. */
+const GR_KINDS = [
+  ['final', 'Final'], ['mid', 'Midterms'], ['work', 'Quizzes and homework'],
+  ['proj', 'Projects and papers'], ['pres', 'Participation and attendance'], ['other', 'Other'],
+];
+function gradeKind(name) {
+  if (/project|paper|report|case stud|presentation|team member/i.test(name)) return 'proj';
+  if (/final/i.test(name)) return 'final';
+  if (/midterm/i.test(name)) return 'mid';
+  if (/quiz|homework|assignment|\blabs?\b/i.test(name)) return 'work';
+  if (/participation|attendance/i.test(name)) return 'pres';
+  return 'other';
+}
+
+/** Does this line of a syllabus ask you to come to class? Lines about exams and make-ups talk about "attending" too. */
+function asksAttendance(note) {
+  if (!/attend|absen/i.test(note)) return false;
+  if (/\bnot (mandatory|compulsory|required|obligatory)|optional/i.test(note)) return false;
+  if (/attendance (is|are|to|in|for|at|requirement|rate|policy|grade)|mandatory|compulsory|\d+ ?%|absences|failure to attend|attend all/i.test(note)) return !/attend an exam/i.test(note);
+  return !/make-?up|medical|exam|office hours|official document|with a computer/i.test(note);
+}
+
+/** Earlier terms' syllabi and the seat history: only the course panel, the grading filters and Compare need them. */
+function loadExtras() {
+  const term = store.term;
+  if (App.extras && App.extras.term === term) return App.extras.ready;
+  const x = App.extras = { term, old: [] };
+  x.ready = (async () => {
+    const catalog = await loadCatalog();
+    const older = ((catalog && catalog.syllabi) || []).filter((t) => t < term).sort().reverse().slice(0, 3);
+    const [old] = await Promise.all([
+      Promise.all(older.map(async (t) => ({ term: t, raw: await loadSide(t, 'syllabi') }))),
+      App.seatHistory === undefined ? (window.SUMODS_DATA ? Promise.resolve(window.SUMODS_DATA.seatHistory) : fetchJSON('data/seat-history.json').catch(() => null))
+        .then((h) => { App.seatHistory = h || null; }) : null,
+    ]);
+    x.old = old.filter((o) => o.raw);
+    if (store.term === term) refreshDetails();
+  })();
+  return x.ready;
+}
+
+/** Redraw what shows a course's details, once something for them has arrived. */
+function refreshDetails() {
+  if ($('#dlg-course').open) openCourseDialog($('#course-add').dataset.code, { keepPolling: true });
+  if (store.view === 'compare') renderCompare();
+  if (store.view === 'courses') renderCatalog();
+}
+
+/** A course's grading: { term, groups: [{ names, comps, rules, notes }] } with sections graded alike put together, or null. */
+function courseGrading(code) {
+  const from = [{ term: store.term, raw: App.syllabi }, ...((App.extras && App.extras.term === store.term && App.extras.old) || [])]
+    .find((s) => s.raw && s.raw.courses && s.raw.courses[code]);
+  if (!from) return null;
+  const groups = [];
+  for (const [name, g] of Object.entries(from.raw.courses[code])) {
+    if (!(g.comps || []).length) continue;
+    const key = JSON.stringify(g.comps.map((c) => [c.name, c.weight]));
+    const same = groups.find((x) => x.key === key);
+    if (same) { same.names.push(name); same.rules.push(...(g.rules || [])); same.notes.push(...(g.notes || [])); }
+    else groups.push({ key, names: [name], comps: g.comps, rules: [...(g.rules || [])], notes: [...(g.notes || [])] });
+  }
+  return groups.length ? { term: from.term, groups } : null;
+}
+
+const gradeShares = (comps) => comps.reduce((o, c) => { const k = gradeKind(c.name); o[k] = (o[k] || 0) + c.weight; return o; }, {});
+const pct = (n) => `${Math.round(n * 10) / 10}%`;
+
+/** What the filters ask about; where sections differ, a course only passes if every section does. */
+function gradingFacts(code) {
+  const g = courseGrading(code);
+  if (!g) return null;
+  const shares = g.groups.map((x) => gradeShares(x.comps));
+  const has = (k) => shares.some((s) => s[k]);
+  const listed = g.term === store.term && App.exams && App.exams.byCode.has(code);       // the finals list knows better than the syllabus
+  const attendance = attendanceOf(g);
+  return {
+    nofinal: !has('final') && !listed, noexam: !has('final') && !has('mid') && !listed,
+    project: shares.every((s) => (s.proj || 0) >= 50), noquiz: !g.groups.some((x) => x.comps.some((c) => /quiz/i.test(c.name))),
+    noatt: !attendance.graded && !attendance.rule && !attendance.note,
+  };
+}
+const GRADE_FILTERS = [
+  ['nofinal', 'No final exam'], ['noexam', 'No exams at all'], ['project', 'Half or more from projects and papers'],
+  ['noatt', 'No attendance requirement'], ['noquiz', 'No quizzes'],
+];
+
+function attendanceOf(g) {
+  const lines = g.groups.flatMap((x) => x.notes).flatMap((n) => n.split(/(?<=[.!?])\s+|[●•]/)).map((n) => n.trim()).filter(asksAttendance);
+  const graded = Math.max(...g.groups.map((x) => x.comps.filter((c) => /attendance/i.test(c.name)).reduce((n, c) => n + c.weight, 0)));
+  return { graded, rule: g.groups.flatMap((x) => x.rules).find((r) => r.type === 'attendance'),
+    note: lines.find((n) => /mandatory|compulsory|required|must|\d ?%|\bNA\b|fail|zero/i.test(n)) || lines[0] };
+}
+function attendanceText(g) {
+  const a = attendanceOf(g);
+  const at = a.note ? a.note.search(/attend|absen/i) : 0;
+  if (a.note && a.note.length > 200 && at > 60) a.note = a.note.slice(at);           // the rule sits at the end of a run-on line
+  return [a.graded ? `${pct(a.graded)} of the grade` : '', a.rule && a.rule.min ? `at least ${a.rule.min}% required` : '', a.note || ''].filter(Boolean).join('. ');
+}
+
+const compText = (c) => `${c.name}${c.count > 1 ? ` (${c.count})` : ''} ${pct(c.weight)}`;
+function gradeBar(comps) {
+  const s = gradeShares(comps);
+  const total = Object.values(s).reduce((a, b) => a + b, 0) || 1;
+  return `<div class="gb" role="img" aria-label="${esc(GR_KINDS.filter(([k]) => s[k]).map(([k, l]) => `${l} ${pct(s[k])}`).join(', '))}">${GR_KINDS.filter(([k]) => s[k]).map(([k, l]) =>
+    `<span class="gk-${k}" style="flex:${s[k] / total}" title="${esc(`${l}: ${comps.filter((c) => gradeKind(c.name) === k).map(compText).join(', ')}`)}"></span>`).join('')}</div>`;
+}
+const gradeLegend = (comps) => { const s = gradeShares(comps); return `<p class="gb-legend">${GR_KINDS.filter(([k]) => s[k]).map(([k, l]) => `<span><i class="gk-${k}"></i>${l} <b>${pct(s[k])}</b></span>`).join('')}</p>`; };
+
+const listGrading = (code) => { const g = courseGrading(code); return g ? `<div class="cat-grade">${gradeBar(g.groups[0].comps)}<span class="cat-sub">${esc(g.groups[0].comps.map(compText).join(' · '))}</span></div>` : ''; };
+
+function gradingHTML(course) {
+  const g = courseGrading(course.code);
+  if (!g) return '';
+  const att = attendanceText(g);
+  return `<div class="grading">
+    <h3>Grading</h3>
+    ${g.groups.map((x) => `${g.groups.length > 1 ? `<p class="gb-sec">Section${x.names.length > 1 ? 's' : ''} ${esc(x.names.join(', '))}</p>` : ''}${gradeBar(x.comps)}${gradeLegend(x.comps)}
+      <p class="cat-sub">${esc(x.comps.map(compText).join(' · '))}</p>`).join('')}
+    ${att ? `<p class="detail-extra"><b>Attendance</b> ${esc(att)}</p>` : ''}
+    <p class="cat-sub">${g.term === store.term ? 'From the course\'s syllabus.' : `From the ${esc(termLabel(g.term))} syllabus; it may change.`}
+      <button type="button" class="link-btn" data-cmp-open="${esc(course.code)}">Compare with another course</button></p>
+  </div>`;
+}
+
+/** The row of grading filters above the course list. */
+function renderGradeFilters() {
+  const btn = $('#cat-grade-btn'), host = $('#cat-grading');
+  const on = App.catGrade || (App.catGrade = new Set());
+  btn.setAttribute('aria-expanded', String(!!App.catGradeOpen));
+  btn.classList.toggle('on', on.size > 0);
+  btn.textContent = on.size ? `Grading (${on.size})` : 'Grading';
+  host.hidden = !App.catGradeOpen;
+  if (!App.catGradeOpen) return;
+  const picked = pickedCourses();
+  const known = App.idx.courses.filter((c) => courseGrading(c.code)).length;
+  const older = !App.syllabi && App.extras && App.extras.old && App.extras.old[0];
+  host.innerHTML = `<div class="cat-chips">${GRADE_FILTERS.map(([k, l]) => `<button type="button" class="chip-btn" data-grade-f="${k}" aria-pressed="${on.has(k)}">${esc(l)}</button>`).join('')}
+    ${picked.length ? `<button type="button" class="btn small" data-view="compare">${icon('scale')} Compare ${picked.length}</button>` : ''}</div>
+    <p class="cat-sub">${known ? `Known for ${known} of this term's ${App.idx.courses.length} courses, from ${older ? `the ${esc(termLabel(older.term))} syllabi, so it may change` : 'their syllabi'}. The others are left out while a filter is on.` : 'No syllabus has been read for this term\'s courses yet.'}</p>
+    ${known ? `<p class="gb-legend">${GR_KINDS.map(([k, l]) => `<span><i class="gk-${k}"></i>${l}</span>`).join('')}</p>` : ''}`;
+}
+const gradePasses = (code, wanted) => { const f = gradingFacts(code); return !!f && [...wanted].every((k) => f[k]); };
+
+/* Compare courses: up to three, kept in store.prefs.compareCourses. */
+const COMPARE_MAX = 3;
+const pickedCourses = () => (store.prefs.compareCourses || []).slice(0, COMPARE_MAX);
+function setPicked(codes) { store.prefs.compareCourses = [...new Set(codes)].slice(-COMPARE_MAX); save(); }
+
+function renderCompare() {
+  loadExtras();
+  const host = $('#compare-body');
+  const codes = pickedCourses();
+  const cols = codes.map((code) => ({ code, c: App.idx.byCode.get(code) || (App.union && App.union.has(code) ? catalogCourse(code) : null), g: courseGrading(code) }));
+  if (cols.some((x) => !x.c) && !App.union) ensureUnion().then(() => { if (store.view === 'compare') renderCompare(); });
+  const ideas = [...new Set([...tt().order, ...(store.favs || [])])].filter((c) => !codes.includes(c) && App.idx.byCode.has(c)).slice(0, 14);
+  const row = (title, cell) => `<tr><th scope="row">${esc(title)}</th>${cols.map((x) => `<td>${(x.c && cell(x)) || '<span class="gr-muted">–</span>'}</td>`).join('')}</tr>`;
+  const kinds = GR_KINDS.filter(([k]) => cols.some((x) => x.g && x.g.groups.some((g) => gradeShares(g.comps)[k])));
+  const each = (g, fn) => g.groups.map((x) => `${g.groups.length > 1 ? `<small class="gb-sec">Section${x.names.length > 1 ? 's' : ''} ${esc(x.names.join(', '))}</small>` : ''}${fn(x)}`).join('');
+  const table = !cols.length ? '' : `<div class="pr-scroll"><table class="pr-table cmp-table" style="--cols:${cols.length}">
+    <thead><tr><td></td>${cols.map((x) => `<th scope="col"><div class="cmp-head"><span><button type="button" class="cmp-code" data-open-course="${esc(x.code)}">${esc(x.code)}</button><small>${esc(x.c ? x.c.title : '')}</small></span>
+      <button type="button" class="sem-x" data-cmp-drop="${esc(x.code)}" aria-label="Remove ${esc(x.code)}">✕</button></div></th>`).join('')}</tr></thead>
+    <tbody>
+      ${row('Grading', (x) => (x.g ? each(x.g, (g) => gradeBar(g.comps)) + (x.g.term === store.term ? '' : `<small class="gr-muted">${esc(termLabel(x.g.term))} syllabus</small>`) : '<span class="gr-muted">No syllabus read yet</span>'))}
+      ${kinds.map(([k, label]) => `<tr><th scope="row"><i class="gk gk-${k}"></i>${esc(label)}</th>${cols.map((x) => `<td>${x.g ? each(x.g, (g) => {
+        const list = g.comps.filter((c) => gradeKind(c.name) === k);
+        const what = list.length > 1 ? list.map(compText).join(', ') : list.map((c) => (c.count > 1 ? `${c.name} (${c.count})` : /^(final|midterm)$/i.test(c.name) ? '' : c.name)).join('');
+        return list.length ? `<b class="cmp-n">${pct(gradeShares(g.comps)[k])}</b><small>${esc(what)}</small>` : '<span class="gr-muted">none</span>';
+      }) : '<span class="gr-muted">–</span>'}</td>`).join('')}</tr>`).join('')}
+      ${row('Attendance', (x) => (x.g ? esc(attendanceText(x.g)) || '<span class="gr-muted">Nothing in the syllabus</span>' : ''))}
+      ${row('Final exam', (x) => [...new Set(((App.exams && App.exams.byCode.get(x.code)) || []).map((e) => `${fmtDate(e.date)}${e.start !== null && e.start !== undefined ? ` ${clock(e.start)}` : ''}`))].map(esc).join('<br>'))}
+      ${row('Credits', (x) => esc(creditText(x.c.credits, ectsOf(x.code))))}
+      ${row('Class hours', (x) => { const w = x.c.components.length ? workloadOf(x.c) : null; return w && w.parts.length ? `${esc(w.contact)} a week<small>${esc(w.parts.map((p) => `${p.label} ${p.hours}`).join(', '))}</small>` : ''; })}
+      ${row('Instructors', (x) => esc((x.c.instructors || []).slice(0, 4).join(', ')))}
+      ${!codes.some(lastFill) ? '' : row('Seats last time', (x) => { const h = lastFill(x.code); return h ? `${esc(h.text)}<small>${esc(termLabel(h.term))}</small>` : ''; })}
+    </tbody></table></div>`;
+  host.innerHTML = `${pageHead('Compare courses', 'How each course is graded, side by side, with its attendance rule, final and credits.')}
+    ${cols.length < COMPARE_MAX ? `<form class="cmp-add" id="cmp-form"><input class="fd-input" id="cmp-q" list="cmp-list" autocomplete="off" placeholder="Course code, e.g. CS 412" aria-label="Course to compare">
+      <button type="submit" class="btn">Add</button></form><datalist id="cmp-list">${App.idx.courses.map((c) => `<option value="${esc(c.code)}">${esc(c.title)}</option>`).join('')}</datalist>
+      ${ideas.length ? `<p class="cat-sub">From your timetable and favourites:</p><div class="cat-chips">${ideas.map((c) => `<button type="button" class="chip-btn" data-cmp-add="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}` : ''}
+    ${table}`;
+}
+
+/* ------------------------------------------- how fast sections filled before */
+
+/* data/seat-history.json, written by scraper/seat_history.py. Times there are UTC to the minute; Istanbul is +3. */
+function fillWhen(stamp, rec) {
+  const local = new Date(Date.parse(stamp) + 3 * 3600e3).toISOString();
+  const date = local.slice(0, 10), time = clock(Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16)));
+  const day = (rec.days || []).indexOf(date);
+  const short = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  if (day >= 0) return `day ${day + 1}, ${time}`;
+  if (rec.addDrop && date >= rec.addDrop[0] && date <= rec.addDrop[1]) return `add/drop, ${short} ${time}`;
+  return short;
+}
+const fillText = (s, rec) => (s.f ? `Full by ${fillWhen(s.f, rec)}${s.o ? `; seats again by ${fillWhen(s.o, rec)}` : ''}` : 'Didn\'t fill');
+
+function historyTerms(code) {
+  const terms = (App.seatHistory && App.seatHistory.terms) || {};
+  return Object.keys(terms).filter((t) => terms[t].courses[code]).sort().reverse().map((t) => ({ term: t, rec: terms[t], comps: terms[t].courses[code] }));
+}
+
+/** One line on how the lecture sections went in the last term before this one. */
+function lastFill(code) {
+  const h = historyTerms(code).find((x) => x.term < store.term);
+  if (!h) return null;
+  const secs = Object.values(h.comps[''] || Object.values(h.comps)[0]);
+  const full = secs.filter((s) => s.f).sort((a, b) => a.f.localeCompare(b.f));
+  const lastDay = (h.rec.days || []).slice(-1)[0] || '';
+  const all = full.length === secs.length;
+  const early = all && full.length > 0 && new Date(Date.parse(full[full.length - 1].f) + 3 * 3600e3).toISOString().slice(0, 10) <= lastDay;
+  const text = !full.length ? 'Didn\'t fill' : all ? `Full by ${fillWhen(full[full.length - 1].f, h.rec)}` : `${full.length} of ${secs.length} sections filled`;
+  return { term: h.term, text, early };
+}
+
+function seatHistoryHTML(course) {
+  const list = historyTerms(course.code);
+  if (!list.length) return '';
+  const label = (type) => (course.components.find((c) => (c.type || '') === type) || {}).label || ({ '': 'Lecture', R: 'Recitation', L: 'Lab', D: 'Discussion' })[type] || type;
+  const table = (secs, rec) => `<table class="sec-table hist"><tr><th>Section</th><th>During registration</th><th>Taken after add/drop</th></tr>
+    ${Object.entries(secs).sort((a, b) => naturalKey(a[0]).localeCompare(naturalKey(b[0]))).map(([g, s]) => `<tr><td>${esc(g)}</td>
+      <td${s.f ? ` title="${esc(s.p ? `Still had seats at ${fillWhen(s.p, rec)}` : 'Already full the first time we looked')}"` : ' class="muted"'}>${esc(fillText(s, rec))}</td><td class="muted">${s.t} of ${s.c}</td></tr>`).join('')}</table>`;
+  return `<div class="seat-hist"><h3>How fast it filled</h3>${list.map(({ term, rec, comps }, i) => {
+    const day = (stamp) => new Date(Date.parse(stamp) + 3 * 3600e3).toISOString().slice(0, 10);
+    const late = rec.days && rec.days.length && day(rec.first) > rec.days[0];
+    return `<details${i === 0 ? ' open' : ''}><summary>${esc(termLabel(term))}</summary>
+      ${Object.keys(comps).sort().map((type) => { const n = Object.keys(comps[type]).length, full = Object.values(comps[type]).filter((s) => s.f).length;
+        return n > 6 || type ? `<details class="hist-more"><summary>${esc(label(type))}: ${full} of ${n} section${n === 1 ? '' : 's'} filled</summary>${table(comps[type], rec)}</details>` : table(comps[type], rec); }).join('')}
+      <p class="cat-sub">Seats were read ${rec.checks} times from ${esc(fmtDate(day(rec.first)))} to ${esc(fmtDate(day(rec.last)))}, so each time is when we saw it full, not the minute it happened.${late
+        ? ` The first registration day wasn't recorded: "full by ${esc(fillWhen(rec.first, rec))}" can mean day 1.` : ''}</p></details>`;
+  }).join('')}</div>`;
+}
+
+/* --------------------------------------------------------------- friends */
+
+/* Friends' timetables from their share links, kept in this browser only (store.friends):
+   [{ id, name, color, off, terms: { '202601': { crns, events } } }]. */
+const friendList = () => (Array.isArray(store.friends) ? store.friends : (store.friends = []));
+const FREE_FROM = 8 * 60 + 40, FREE_TO = 18 * 60 + 30, FREE_MIN = 50;
+
+function addFriend(text, name) {
+  const link = parseShare(text);
+  if (!link || (!link.crns.length && !link.events.length)) { toast('That isn\'t a SUMods share link'); return false; }
+  const list = friendList();
+  const label = (name || '').trim().slice(0, 24) || `Friend ${list.length + 1}`;
+  let f = list.find((x) => fold(x.name) === fold(label));
+  const known = !!f;
+  if (!f) {
+    const used = list.map((x) => x.color);
+    f = { id: `f${Date.now().toString(36)}`, name: label, color: [1, 2, 4, 3, 5, 6, 7].find((c) => !used.includes(c)) ?? list.length % COLORS, off: false, terms: {} };
+    list.push(f);
+  }
+  f.terms[link.term] = { crns: link.crns, events: link.events };
+  f.off = false;
+  save();
+  toast(link.term === store.term ? `${label}'s timetable ${known ? 'updated' : 'added'}`
+    : `${label}'s link is for ${termLabel(link.term)}: switch to that term to see it`);
+  return true;
+}
+
+/** Everyone to compare this term, you first: { id, name, color, blocks, courses: Map(code -> [section]), gone }. */
+function friendPeople() {
+  const held = App.preview;
+  App.preview = null;                                   // "You" is your own timetable, also while looking at a shared one
+  let mine;
+  try { mine = planBlocks(); } finally { App.preview = held; }
+  const courses = (secs) => secs.reduce((m, s) => m.set(s.course.code, [...(m.get(s.course.code) || []), s]), new Map());
+  const me = { id: 'me', name: 'You', color: 0, gone: 0, blocks: mine.map((b) => ({ day: b.day, start: b.start, end: b.end, code: b.code, group: b.group, where: b.where, course: b.courseCode })),
+    courses: courses([...new Set(mine.map((b) => b.sec).filter(Boolean))]) };
+  const others = friendList().filter((f) => f.terms[store.term]).map((f) => {
+    const { crns, events } = f.terms[store.term];
+    const secs = crns.map((crn) => App.idx.byCrn.get(crn)).filter(Boolean);
+    return { id: f.id, name: f.name, color: f.color, off: f.off, gone: crns.length - secs.length, courses: courses(secs),
+      blocks: secs.flatMap((s) => s.meetings.map((m) => ({ day: m.day, start: m.start, end: m.end, code: s.component.code, group: s.group, where: m.place, course: s.course.code })))
+        .concat((events || []).map((ev) => ({ day: ev.day, start: ev.start, end: ev.end, code: ev.title, group: '', where: ev.place }))) };
+  });
+  return [me, ...others];
+}
+
+/** Stretches of a day, 50 minutes or more, when nobody has anything. here: everyone is on campus around it. */
+function commonFree(people, day) {
+  const busy = people.flatMap((p) => p.blocks.filter((b) => b.day === day)).sort((a, b) => a.start - b.start);
+  const out = [];
+  let at = FREE_FROM;
+  for (const b of [...busy, { start: FREE_TO, end: FREE_TO }]) {
+    const to = Math.min(b.start, FREE_TO);
+    if (to - at >= FREE_MIN) out.push({ start: at, end: to });
+    at = Math.max(at, b.end + 10);                      // classes start 10 minutes after the last one ends
+  }
+  const around = (p, f) => { const d = p.blocks.filter((b) => b.day === day); return d.some((b) => b.end <= f.start) && d.some((b) => b.start >= f.end); };
+  return out.map((f) => ({ ...f, here: people.every((p) => around(p, f)) }));
+}
+
+function renderFriends() {
+  const host = $('#friends-body');
+  const typed = [$('#fr-link'), $('#fr-name')].map((el) => (el ? el.value : ''));
+  if (App.friendDraft) { typed[0] = App.friendDraft; App.friendDraft = null; }
+  const all = friendPeople();
+  const people = all.filter((p) => !p.off);
+  const elsewhere = friendList().filter((f) => !f.terms[store.term]);
+  const friends = all.slice(1);
+  const chips = friends.map((p) => `<span class="fr-chip${p.off ? ' off' : ''}"><button type="button" data-fr-toggle="${esc(p.id)}" aria-pressed="${!p.off}" title="${p.off ? 'Show' : 'Leave out'}"><i class="c${p.color}"></i>${esc(p.name)}</button>
+    <button type="button" class="sem-x" data-fr-drop="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></span>`).join('');
+  const form = `<section class="card tool-card fr-add"><h3 class="look-h">Add a friend</h3>
+    <p class="cat-sub">Ask for their timetable's share link: Timetable, then Share. Paste it here with their name; a new link under the same name replaces the old one.</p>
+    <form id="fr-form"><input class="fd-input" id="fr-link" autocomplete="off" placeholder="Paste their link" aria-label="Their share link">
+      <input class="fd-input" id="fr-name" autocomplete="off" maxlength="24" placeholder="Name" aria-label="Their name"><button type="submit" class="btn primary">Add</button></form>
+    <p class="cat-sub">It stays in this browser. A link is a copy: if they change their week, ask for a new one. <button type="button" class="link-btn" id="fr-mine">Copy my own link</button></p></section>`;
+  let body = '';
+  if (people.length > 1) {
+    const everything = people.flatMap((p) => p.blocks);
+    const days = [0, 1, 2, 3, 4, ...[5, 6].filter((d) => everything.some((b) => b.day === d))];
+    const from = Math.min(FREE_FROM, ...everything.map((b) => b.start)), to = 40 + 60 * Math.ceil((Math.max(FREE_TO, ...everything.map((b) => b.end)) - 40) / 60);
+    const at = (m) => `${((m - from) / (to - from) * 100).toFixed(2)}%`;
+    const trackPx = Math.max(200, (host.clientWidth || 360) - (window.innerWidth < 640 ? 88 : 128));
+    const free = new Map(days.map((d) => [d, commonFree(people, d)]));
+    const ticks = [];
+    for (let t = 40 + 60 * Math.ceil((from - 40) / 60); t < to; t += 60) ticks.push(t);
+    const every = window.innerWidth < 640 ? 2 : 1;
+    const gaps = days.map((d) => { const f = free.get(d), away = people.filter((p) => !p.blocks.some((b) => b.day === d));
+      return `<tr><th scope="row">${DAYS_FULL[d]}</th><td>${f.length ? f.map((x) => `<span class="fr-gap${x.here ? ' here' : ''}">${clock(x.start)}–${clock(x.end)}</span>`).join(' ') : '<span class="gr-muted">No hour in common</span>'}
+        ${away.length ? `<small class="gr-muted">${esc(away.map((p) => p.name).join(', '))}: nothing that day</small>` : ''}</td></tr>`; }).join('');
+    const count = new Map();
+    people.forEach((p) => p.courses.forEach((secs, code) => count.set(code, [...(count.get(code) || []), { p, secs }])));
+    const shared = [...count].filter(([, l]) => l.length > 1).sort((a, b) => b[1].length - a[1].length || naturalKey(a[0]).localeCompare(naturalKey(b[0])));
+    const secText = (secs) => secs.map((s) => `${s.component.type ? `${s.component.label || s.component.code} ` : ''}${s.group}`).join(', ');
+    const together = (l) => { const sets = l.map((x) => new Set(x.secs.map((s) => s.crn))); const n = [...sets[0]].filter((crn) => sets.every((s) => s.has(crn))).length; return n && sets.every((s) => s.size === n) ? 'Same sections' : n ? 'Some sections together' : 'Different sections'; };
+    body = `<section class="card tool-card"><h3 class="look-h">Free at the same time</h3>
+        <p class="cat-sub">50 minutes or more between ${clock(FREE_FROM)} and ${clock(FREE_TO)}. Filled ones have everybody on campus, with classes before and after.</p>
+        <table class="fr-free-table">${gaps}</table></section>
+      <section class="card tool-card"><h3 class="look-h">Your weeks together</h3><div class="fr-week">
+        ${days.map((d, i) => `<div class="fr-day"><div class="fr-row fr-axis"><b>${DAYS[d]}</b><div class="fr-track">${ticks.map((t, k) => (k % every ? '' : `<span style="left:${at(t)}">${clock(t)}</span>`)).join('')}</div></div>
+          ${people.map((p) => `<div class="fr-row"><span class="fr-name" title="${esc(p.name)}">${esc(p.name)}</span><div class="fr-track">
+            ${free.get(d).map((f) => `<i class="fr-free" style="left:${at(f.start)};width:calc(${at(f.end)} - ${at(f.start)})"></i>`).join('')}
+            ${p.blocks.filter((b) => b.day === d).map((b) => { const text = `${b.code} ${b.group}`.trim(), title = `${p.name}: ${text}, ${clock(b.start)}–${clock(b.end)}${b.where ? `, ${b.where}` : ''}`;
+              const label = (b.end - b.start) / (to - from) * trackPx >= 46 ? esc(b.code) : '';
+              const style = `style="left:${at(b.start)};width:calc(${at(b.end)} - ${at(b.start)})"`;
+              return b.course ? `<button type="button" class="fr-blk c${p.color}" data-open-course="${esc(b.course)}" ${style} title="${esc(title)}" aria-label="${esc(title)}">${label}</button>` : `<span class="fr-blk c${p.color}" ${style} title="${esc(title)}">${label}</span>`; }).join('')}
+          </div></div>`).join('')}</div>`).join('')}</div>
+        <p class="fr-key"><i class="fr-free"></i> Everyone is free</p></section>
+      <section class="card tool-card"><h3 class="look-h">Courses in common</h3>${shared.length ? shared.map(([code, l]) => `<div class="fr-course"><button type="button" class="link-btn" data-open-course="${esc(code)}">${esc(code)}</button> <span>${esc((App.idx.byCode.get(code) || {}).title || '')}</span>
+        <small>${together(l)}: ${l.map(({ p, secs }) => `<b>${esc(p.name)}</b> ${esc(secText(secs))}`).join(' · ')}</small></div>`).join('') : '<p class="cat-sub">No course in common this term.</p>'}</section>`;
+  }
+  const gone = friends.filter((p) => p.gone);
+  host.innerHTML = `${pageHead('Friends', 'Put your weeks side by side: the hours you are all free, and the classes you share.')}
+    ${friends.length ? `<div class="fr-chips">${chips}</div>` : ''}
+    ${elsewhere.length ? `<p class="cat-sub">${esc(elsewhere.map((f) => f.name).join(', '))}: no link for ${esc(App.idx.name)} yet. ${elsewhere.map((f) => `<button type="button" class="link-btn" data-fr-drop="${esc(f.id)}">Remove ${esc(f.name)}</button>`).join(' ')}</p>` : ''}
+    ${gone.length ? `<p class="cat-sub">${gone.map((p) => `${esc(p.name)}: ${p.gone} section${p.gone === 1 ? '' : 's'} no longer in the schedule.`).join(' ')}</p>` : ''}
+    ${people.length > 1 && !people[0].blocks.length ? '<p class="cat-sub">Your own timetable is empty this term, so you count as free all week.</p>' : ''}
+    ${people.length > 1 ? body + form : form + body}`;
+  [$('#fr-link').value, $('#fr-name').value] = typed;
+}
+
+function bindCompareAndFriends() {
+  // grading filters
+  $('#cat-grade-btn').addEventListener('click', () => { App.catGradeOpen = !App.catGradeOpen; if (!App.catGradeOpen) App.catGrade = new Set(); App.catalogLimit = 80; loadExtras(); renderCatalog(); });
+  $('#cat-grading').addEventListener('click', (e) => {
+    const f = e.target.closest('[data-grade-f]');
+    if (!f) return;
+    const key = f.dataset.gradeF;
+    if (App.catGrade.has(key)) App.catGrade.delete(key); else App.catGrade.add(key);
+    App.catalogLimit = 80;
+    renderCatalog();
+    $(`#cat-grading [data-grade-f="${key}"]`).focus({ preventScroll: true });
+  });
+  document.addEventListener('click', (e) => {
+    const open = e.target.closest('[data-cmp-open]'), pick = e.target.closest('[data-cmp-pick]');
+    if (open) {
+      const code = open.dataset.cmpOpen;
+      if (!pickedCourses().includes(code)) setPicked([...pickedCourses(), code]);
+      if (open.closest('dialog')) open.closest('dialog').close();
+      setView('compare');
+      window.scrollTo(0, 0);
+    }
+    if (pick) {
+      const code = pick.dataset.cmpPick, had = pickedCourses();
+      setPicked(had.includes(code) ? had.filter((c) => c !== code) : [...had, code]);
+      renderCatalog();
+      const again = $(`[data-cmp-pick="${code}"]`);
+      if (again) again.focus({ preventScroll: true });
+    }
+  });
+  $('#compare-body').addEventListener('click', (e) => {
+    const add = e.target.closest('[data-cmp-add]'), drop = e.target.closest('[data-cmp-drop]');
+    if (add) setPicked([...pickedCourses(), add.dataset.cmpAdd]);
+    if (drop) setPicked(pickedCourses().filter((c) => c !== drop.dataset.cmpDrop));
+    if (add || drop) renderCompare();
+  });
+  $('#compare-body').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = $('#cmp-q').value.trim();
+    if (!q) return;
+    const want = fold(q.replace(/\s+/g, ''));
+    const hit = App.idx.courses.find((c) => fold(c.code.replace(/\s+/g, '')) === want) || searchCourses(q, 1)[0];
+    if (!hit) { toast(`No course matches "${q}" this term`); return; }
+    setPicked([...pickedCourses(), hit.code]);
+    renderCompare();
+    if ($('#cmp-q')) $('#cmp-q').focus({ preventScroll: true });
+  });
+  // friends
+  $('#friends-body').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!addFriend($('#fr-link').value, $('#fr-name').value)) return;
+    $('#fr-link').value = ''; $('#fr-name').value = '';
+    renderFriends();
+  });
+  $('#friends-body').addEventListener('click', async (e) => {
+    const toggle = e.target.closest('[data-fr-toggle]'), drop = e.target.closest('[data-fr-drop]');
+    if (toggle) {
+      const f = friendList().find((x) => x.id === toggle.dataset.frToggle);
+      f.off = !f.off; save(); renderFriends();
+      $(`[data-fr-toggle="${f.id}"]`).focus({ preventScroll: true });
+    }
+    if (drop) {
+      const i = friendList().findIndex((x) => x.id === drop.dataset.frDrop), [f] = friendList().splice(i, 1);
+      save(); renderFriends();
+      toast(`${f.name} removed`, { action: 'Undo', onAction: () => { friendList().splice(i, 0, f); save(); renderFriends(); } });
+    }
+    if (e.target.closest('#fr-mine')) {
+      const link = App.preview ? '' : shareLink();
+      toast(!link ? 'Your timetable is empty: add courses first' : await copyText(link) ? 'Your link is copied' : 'Could not copy: use Share on the Timetable page');
+    }
+  });
+}
+
 /* The Tools page: the main tools as cards with a small drawing of what each does, the rest of the site as a list.
    Card: [drawing, icon, name, line, view or !dialog, guide]. The drawings are samples, except the two weeks. */
 const TOOL_CARDS = [
   ['Grades and degree', 'Where you stand, what is left and what it takes.', [
     ['gpa', 'target', 'CGPA planner', 'Try grades and repeats, and see the average a target needs.', 'gpa', 'grades-and-attendance'],
     ['audit', 'book', 'Degree plan', 'Import your transcript and see which requirements are done and which are left.', 'plan', 'degree-plan'],
-    ['compare', 'scale', 'Compare programmes', 'Up to three majors or minors side by side, with the courses they share.', 'programmes', 'degree-plan'],
+    ['programmes', 'scale', 'Compare programmes', 'Up to three majors or minors side by side, with the courses they share.', 'programmes', 'degree-plan'],
+  ]],
+  ['Choosing', 'What a course asks of you, and who you\'ll be with.', [
+    ['courses', 'list', 'Compare courses', 'Exams, projects, homework and attendance of up to three courses, side by side.', 'compare', 'timetable-in-five-minutes'],
+    ['friends', 'people', 'Friends', 'The hours you are all free and the classes you share, from their share links.', 'friends', 'timetable-in-five-minutes'],
   ]],
   ['Timetable', 'Shape the week, then take it with you.', [
     ['optimise', 'wand', 'Optimiser', 'The best section mix for the week you want.', '!arrange', 'timetable-in-five-minutes'],
@@ -5937,7 +6389,9 @@ function toolDrawing(kind) {
   const week = (list) => `<div class="td-week">${[0, 1, 2, 3, 4].map((d) => `<div>${list.filter((b) => b[0] === d).map(([, top, h, c]) => `<u class="c${c}" style="top:${top}%;height:${h}%"></u>`).join('')}</div>`).join('')}</div>`;
   if (kind === 'gpa') return bar('3.00', 'on track', 88, 1) + bar('3.30', 'needs a B+ average', 62, 0) + bar('3.70', 'needs straight A\'s', 24, 2);
   if (kind === 'audit') return bar('Required', '26 / 40 SU', 65, 0) + bar('Core electives', '18 / 27 SU', 67, 1) + bar('Area electives', '9 / 9 SU', 100, 3);
-  if (kind === 'compare') return `<table class="td-table"><tr><th></th><th>CS</th><th>EE</th><th>IE</th></tr>${['Required', 'Core', 'Area'].map((n, r) => `<tr><td>${n}</td>${[0, 1, 3].map((c, k) => `<td><u class="c${c}" style="width:${[[92, 78, 70], [58, 66, 48], [30, 36, 44]][r][k]}%"></u></td>`).join('')}</tr>`).join('')}</table>`;
+  if (kind === 'friends') return `<div class="td-friends">${[[0, [[0, 22], [46, 14], [78, 16]]], [1, [[8, 14], [46, 14]]], [2, [[0, 14], [54, 12], [78, 10]]]].map(([c, l]) => `<div><em></em>${l.map(([x, w]) => `<u class="c${c}" style="left:${x}%;width:${w}%"></u>`).join('')}</div>`).join('')}</div>`;
+  if (kind === 'courses') return [[30, 25, 20, 15, 10], [0, 20, 15, 65, 0]].map((w, i) => `<div class="td-bar"><span><b>Course ${'AB'[i]}</b><i>${i ? 'no final, mostly projects' : 'final 30%, midterm 25%'}</i></span><div class="gb">${['final', 'mid', 'work', 'proj', 'pres'].map((k, n) => (w[n] ? `<span class="gk-${k}" style="flex:${w[n]}"></span>` : '')).join('')}</div></div>`).join('');
+  if (kind === 'programmes') return `<table class="td-table"><tr><th></th><th>CS</th><th>EE</th><th>IE</th></tr>${['Required', 'Core', 'Area'].map((n, r) => `<tr><td>${n}</td>${[0, 1, 3].map((c, k) => `<td><u class="c${c}" style="width:${[[92, 78, 70], [58, 66, 48], [30, 36, 44]][r][k]}%"></u></td>`).join('')}</tr>`).join('')}</table>`;
   if (kind === 'optimise') return `<div class="td-pair">${week([[0, 4, 18, 0], [1, 40, 26, 1], [2, 74, 20, 3], [3, 8, 22, 4], [4, 60, 18, 0]])}<span class="td-to">${icon('chevron')}</span>${week([[0, 22, 26, 1], [0, 52, 18, 0], [1, 22, 22, 4], [2, 30, 18, 0], [2, 52, 20, 3]])}</div>`;
   if (kind === 'finder') return `<div class="td-find"><span>${icon('search')} Fits Tue and Thu, no prerequisites</span>${[['A course that fits', 3], ['Another one', 4]].map(([t, c]) => `<div><u class="c${c}"></u>${t}<i>fits</i></div>`).join('')}</div>`;
   if (kind === 'ask') return `<div class="td-chat"><p class="me">What should I take next term?</p><p>You have two core electives left. These fit your prerequisites…</p></div>`;
@@ -5988,6 +6442,7 @@ function renderLinks() {
 }
 
 function bindTools() {
+  bindCompareAndFriends();
   $('#tools-body').addEventListener('click', (e) => {
     const open = e.target.closest('[data-tool-open]');
     if (!open) return;
@@ -6175,6 +6630,8 @@ const HOME_FEATURES = [
   ['courses', 'star', 'Courses by group', 'University courses, your programme\'s electives, every minor and topics from AI to film — with the ones you star kept aside.'],
   ['gpa', 'target', 'CGPA planner', 'Try grades for this term, see where your average lands and what it takes to reach a target.'],
   ['rooms', 'door', 'Rooms', 'Which classrooms are free right now, and what\'s on in any room this week.'],
+  ['compare', 'scale', 'Compare courses', 'No final, mostly projects, no attendance rule? See how courses are graded, side by side.'],
+  ['friends', 'people', 'Friends', 'Add your friends\' share links and see when you are all free and which classes you share.'],
 ];
 
 /* The home page's feature tour: drawn weeks (not real sections), one per thing the planner can do for you.
@@ -6330,8 +6787,8 @@ function renderHome() {
 /* The site's sections. Each tab opens its section's first page; the others are sub-tabs under the bar (and in the
    menu a mouse gets by hovering). [view, label, icon, menu line] */
 const SECTIONS = [
-  { id: 'term', label: 'This term', subs: [['today', 'Today', 'calendar', 'Where to be next, day by day'], ['grades', 'Grades', 'list', 'Marks and attendance'], ['exams', 'Finals', 'check', 'Every final, by day']] },
-  { id: 'courses', label: 'Courses', subs: [] },
+  { id: 'term', label: 'This term', subs: [['today', 'Today', 'calendar', 'Where to be next, day by day'], ['grades', 'Grades', 'list', 'Marks and attendance'], ['friends', 'Friends', 'people', 'Shared free hours and classes'], ['exams', 'Finals', 'check', 'Every final, by day']] },
+  { id: 'courses', label: 'Courses', subs: [['compare', 'Compare courses', 'scale', 'Grading, side by side']] },
   { id: 'degree', label: 'Degree', subs: [['plan', 'Degree plan', 'book', 'Your terms and requirements'], ['gpa', 'CGPA planner', 'target', 'What you need for a target'], ['programmes', 'Programmes', 'scale', 'Requirements, side by side']] },
   { id: 'campus', label: 'Rooms', subs: [['rooms', 'Rooms', 'door', 'Free classrooms and room weeks']] },
   { id: 'tools', label: 'Tools', subs: [['tools', 'All tools', 'tools', 'Everything SUMods can do'], ['wallpaper', 'Wallpaper', 'phone', 'Your week as a phone background'], ['ask', 'Ask an AI', 'chat', 'Your term as a ready-made prompt'], ['guides', 'Guides', 'info', 'How registration and grades work']] },
@@ -6347,7 +6804,8 @@ function catCount(key) {
 function menuItems(id) {
   if (id === 'courses') {
     return CAT_GROUPS.map(([key, label, line]) => `<button type="button" role="menuitem" data-view="courses" data-cat-group="${key}" aria-selected="${store.view === 'courses' && (App.catGroup || 'all') === key}">
-      <span><b>${esc(label)}${catCount(key) ? ` <i>${catCount(key)}</i>` : ''}</b><small>${esc(line)}</small></span></button>`).join('');
+      <span><b>${esc(label)}${catCount(key) ? ` <i>${catCount(key)}</i>` : ''}</b><small>${esc(line)}</small></span></button>`).join('')
+      + `<button type="button" role="menuitem" data-view="compare" aria-selected="${store.view === 'compare'}"><span><b>Compare courses</b><small>Grading, side by side</small></span></button>`;
   }
   if (id === 'links') return STUDENT_LINKS.flatMap(([, items]) => items).map(([ic, name, , url]) => `<a role="menuitem" href="${esc(url)}" target="_blank" rel="noopener"><span class="tp-ic">${icon(ic)}</span><span><b>${esc(name)}</b><small>${esc(linkHost(url))}</small></span></a>`).join('');
   const item = ([view, label, ic, line]) => `<button type="button" role="menuitem" data-view="${view}" aria-selected="${store.view === view}"><span class="tp-ic">${icon(ic)}</span><span><b>${esc(label)}</b><small>${esc(line)}</small></span></button>`;
@@ -6381,11 +6839,11 @@ function renderSubnav() {
   const host = $('#subnav');
   const id = sectionOf(store.view);
   const section = SECTIONS.find((s) => s.id === id);
-  const subs = id === 'courses' ? CAT_GROUPS.map(([key, label]) => ['courses', label, key]) : section ? section.subs : [];
+  const subs = id === 'courses' ? [...CAT_GROUPS.map(([key, label]) => ['courses', label, key]), ['compare', 'Compare']] : section ? section.subs : [];
   host.hidden = subs.length < 2;
   if (host.hidden) { host.innerHTML = ''; return; }
-  const on = (view, key) => store.view === view && (id !== 'courses' || (App.catGroup || 'all') === key);
-  host.innerHTML = subs.map(([view, label, key]) => `<button type="button" data-view="${view}"${id === 'courses' ? ` data-cat-group="${key}"` : ''}${on(view, key) ? ' aria-current="page"' : ''}>${esc(label)}${id === 'courses' && key === 'favs' && catCount(key) ? ` <small>${catCount(key)}</small>` : ''}</button>`).join('');
+  const on = (view, key) => store.view === view && (view !== 'courses' || (App.catGroup || 'all') === key);
+  host.innerHTML = subs.map(([view, label, key]) => `<button type="button" data-view="${view}"${key ? ` data-cat-group="${key}"` : ''}${on(view, key) ? ' aria-current="page"' : ''}>${esc(label)}${id === 'courses' && key === 'favs' && catCount(key) ? ` <small>${catCount(key)}</small>` : ''}</button>`).join('');
   const cur = host.querySelector('[aria-current]');
   if (cur && host.scrollWidth > host.clientWidth) host.scrollLeft = cur.offsetLeft - (host.clientWidth - cur.offsetWidth) / 2;
 }
@@ -6490,7 +6948,7 @@ async function setTerm(code, { silent = false } = {}) {
   loadSide(code, 'syllabi').then((raw) => {
     if (store.term !== code || !raw) return;
     App.syllabi = raw;
-    if (store.view === 'grades') render();
+    if (['grades', 'courses', 'compare'].includes(store.view)) render();
   });
   loadSide(code, 'exams').then((raw) => {
     if (store.term !== code || !raw) return;
@@ -6569,6 +7027,8 @@ function render() {
   if (store.view === 'rooms') renderRooms();
   if (store.view === 'gpa') renderGpa();
   if (store.view === 'programmes') renderProgrammes();
+  if (store.view === 'compare') renderCompare();
+  if (store.view === 'friends') renderFriends();
   if (store.view === 'tools') renderTools();
   if (store.view === 'links') renderLinks();
   if (store.view === 'wallpaper') renderWallpaper();
@@ -6579,9 +7039,14 @@ function render() {
 
 /* ------------------------------------------------------------ share links */
 
+/** A share link anywhere in a piece of text (a whole pasted message will do). */
+function parseShare(text) {
+  const m = /#share\/(\d{6})\/([\d.]*)(?:\/e=(\S*))?/.exec(text || '');
+  return m ? { kind: 'share', term: m[1], crns: m[2].split('.').filter(Boolean), events: decodeShareEvents(m[3]) } : null;
+}
+
 function parseHash() {
-  const share = /^#share\/(\d{6})\/([\d.]*)(?:\/e=(.*))?$/.exec(location.hash || '');
-  if (share) return { kind: 'share', term: share[1], crns: share[2].split('.').filter(Boolean), events: decodeShareEvents(share[3]) };
+  if ((location.hash || '').startsWith('#share/')) { const share = parseShare(location.hash); if (share) return share; }
   const guide = /^#guide\/([a-z0-9-]+)$/.exec(location.hash || '');
   if (guide) return { kind: 'guide', slug: guide[1] };
   const course = /^#course\/([A-Za-z]+\d+[A-Za-z]*)(?:\/(\d{6}))?$/.exec(location.hash || '');
@@ -6932,7 +7397,7 @@ function bindEvents() {
   let finderTimer = null;
   const rerunFinder = () => { clearTimeout(finderTimer); finderTimer = setTimeout(runFinder, 250); };
   ['#fd-q'].forEach((s) => $(s).addEventListener('input', rerunFinder));
-  ['#fd-subj', '#fd-level', '#fd-req', '#fd-move', '#fd-seats', '#fd-taken'].forEach((s) => $(s).addEventListener('change', runFinder));
+  ['#fd-subj', '#fd-level', '#fd-req', '#fd-grading', '#fd-move', '#fd-seats', '#fd-taken'].forEach((s) => $(s).addEventListener('change', runFinder));
   $('#fd-results').addEventListener('click', (e) => {
     const add = e.target.closest('[data-fd-add]');
     if (add) { addFromFinder(Number(add.dataset.fdAdd)); return; }
@@ -7023,6 +7488,7 @@ function bindEvents() {
   $('#preview-banner').addEventListener('click', (e) => {
     if (e.target.id === 'preview-keep') endPreview(true);
     if (e.target.id === 'preview-drop') endPreview(false);
+    if (e.target.id === 'preview-friend') { App.friendDraft = location.href; endPreview(false); setView('friends'); window.scrollTo(0, 0); $('#fr-name').focus(); }
   });
 
   $('#dlg-course').addEventListener('click', (e) => {
@@ -7084,7 +7550,7 @@ function bindEvents() {
     renderSubnav();
   });
   $('#catalog').addEventListener('click', (e) => {
-    if (e.target.closest('[data-fav]')) return;
+    if (e.target.closest('[data-fav], [data-cmp-pick]')) return;
     const minorCard = e.target.closest('[data-cat-minor]');
     if (minorCard) { App.catMinor = minorCard.dataset.catMinor; App.catSub = ''; renderCatalog(); window.scrollTo(0, 0); return; }
     if (e.target.id === 'cat-more') { App.catalogLimit += 200; renderCatalog(); return; }

@@ -55,3 +55,5 @@ The **Plan 1 ▾** menu above the grid holds as many plans as you like for the s
 - **Add to calendar** exports your week to Google Calendar, Apple Calendar or Outlook, with the term's holidays left out.
 - **Save as image** makes a picture of your week. For a background sized to your phone, tablet or desktop, use **Tools → Wallpaper**.
 - **Copy share link** sends your timetable to a friend; it opens read-only until they save it as a plan of their own.
+- **This term → Friends** takes your friends' share links and shows the hours you are all free and the classes you share. The links stay in your browser.
+- **Courses → Grading** filters by what a syllabus asks: no final, mostly projects, no attendance requirement. **Compare** puts up to three courses side by side.
