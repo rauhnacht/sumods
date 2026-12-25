@@ -149,19 +149,26 @@
         </div>
       </div>
       <select class="select" id="cat-subject" aria-label="Subject"></select>
-      <div class="seg" id="cat-level">
-        <button type="button" data-level="all" aria-pressed="true">All</button>
-        <button type="button" data-level="ug" aria-pressed="false">Undergrad</button>
-        <button type="button" data-level="gr" aria-pressed="false">Graduate</button>
-        <button type="button" data-level="prep" aria-pressed="false">Prep</button>
-      </div>
-      <button type="button" class="btn small cat-grade-btn" id="cat-grade-btn" aria-expanded="false" aria-controls="cat-grading">Grading</button>
-      <label class="cat-check"><input type="checkbox" id="cat-nopre"> No prerequisites</label>
-      <label class="cat-check"><input type="checkbox" id="cat-nottaken"> Hide taken</label>
-      <button type="button" class="btn small" id="cat-finder">Find what fits my week</button>
+      <button type="button" class="btn" id="cat-set-btn" aria-expanded="false" aria-controls="cat-settings"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 5h6.5M12 5h2M2 11h2M7.5 11H14"></path><circle cx="10.2" cy="5" r="1.7"></circle><circle cx="5.7" cy="11" r="1.7"></circle></svg> Settings</button>
       <span class="cat-sub" id="cat-count"></span>
+      <div class="cat-settings" id="cat-settings" role="group" aria-label="Course list settings" hidden>
+        <fieldset><legend>Show on each course</legend><div id="cat-show"></div></fieldset>
+        <fieldset><legend>Only list</legend>
+          <div class="seg" id="cat-level">
+            <button type="button" data-level="all" aria-pressed="true">All</button>
+            <button type="button" data-level="ug" aria-pressed="false">Undergrad</button>
+            <button type="button" data-level="gr" aria-pressed="false">Graduate</button>
+            <button type="button" data-level="prep" aria-pressed="false">Prep</button>
+          </div>
+          <label class="cat-check"><input type="checkbox" id="cat-nopre"> No prerequisites</label>
+          <label class="cat-check"><input type="checkbox" id="cat-nottaken"> Not taken yet</label>
+          <div id="cat-grade-list"></div>
+          <p class="cat-sub" id="cat-grade-note"></p></fieldset>
+        <div class="cat-set-foot"><button type="button" class="btn small" id="cat-finder">Find what fits my week</button>
+          <button type="button" class="btn small primary" id="cat-set-done">Done</button></div>
+      </div>
     </div>
-    <div id="cat-grading" hidden></div>
+    <div id="cat-active" hidden></div>
     <div class="catalog" id="catalog"></div>
   </section>
 

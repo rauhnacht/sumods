@@ -1967,7 +1967,10 @@ function renderCatalog() {
   if (App.catGroup === 'topics' && !App.catSub) App.catSub = TOPICS[0][0];
   const set = catGroupSet();
   renderCatalogHead(set);
+  App.catGrade = App.catGrade || new Set();
+  if (catShows('grading') || App.catGrade.size) loadExtras();
   $('.filters.cat-filters').hidden = !!set.cards;
+  $('#cat-active').hidden = !!(set.cards || set.loading);
   if (set.cards || set.loading) { $('#catalog').innerHTML = set.cards ? minorCards() : '<p class="empty-note">Loading…</p>'; $('#cat-count').textContent = ''; return; }
   const q = $('#cat-search').value;
   const subj = $('#cat-subject').value;
@@ -1977,9 +1980,9 @@ function renderCatalog() {
   if (subj !== 'all') list = list.filter((c) => c.subj === subj);
   if (level !== 'all') list = list.filter((c) => c.level === ({ ug: 'UG', gr: 'GR', prep: 'PREP' })[level]);
   if ($('#cat-nopre').checked) list = list.filter((c) => courseInfo(c.code) && !requirementGroups(c.code).length);
-  renderGradeFilters();
   if (App.catGrade.size) list = list.filter((c) => gradePasses(c.code, App.catGrade));
   if ($('#cat-nottaken').checked) { const taken = takenCourses(); list = list.filter((c) => !taken.has(c.code)); }
+  renderCatActive();
   App.catalogList = list;
   const shown = list.slice(0, App.catalogLimit);
   $('#cat-count').textContent = `${list.length} course${list.length === 1 ? '' : 's'}`;
@@ -2000,14 +2003,14 @@ function renderCatalog() {
         <button class="cat-head" type="button" data-act="toggle" aria-expanded="${isOpen}">
           <span class="grow">
             <span class="cat-code">${esc(c.code)}</span> <span class="cat-title">${esc(c.title)}</span>
-            <span class="cat-sub">${esc([facts(c.code), parts, c.instructors.slice(0, 2).join(', ')].filter(Boolean).join(' · '))}</span>
+            <span class="cat-sub">${esc([catShows('credits') || set.ects ? facts(c.code) : '', catShows('parts') ? parts : '', catShows('people') ? c.instructors.slice(0, 2).join(', ') : ''].filter(Boolean).join(' · '))}</span>
           </span>
         </button>
-        ${App.catGradeOpen && courseGrading(c.code) ? `<button type="button" class="chip-btn cmp-pick" data-cmp-pick="${esc(c.code)}" aria-pressed="${pickedCourses().includes(c.code)}">Compare</button>` : ''}
+        ${catShows('compare') ? `<button type="button" class="chip-btn cmp-pick" data-cmp-pick="${esc(c.code)}" aria-pressed="${pickedCourses().includes(c.code)}">Compare</button>` : ''}
         ${favBtn(c.code)}
         <button type="button" class="btn${added ? ' quiet' : ''}" data-act="add">${added ? 'Remove' : 'Add'}</button>
       </div>
-      ${App.catGradeOpen ? listGrading(c.code) : ''}
+      ${catShows('grading') ? listGrading(c.code) : ''}
       <div class="cat-body">${isOpen ? courseDetailHTML(c) : ''}</div>
     </div>`;
   }).join('') + (list.length > shown.length
@@ -6058,22 +6061,54 @@ function gradingHTML(course) {
   </div>`;
 }
 
-/** The row of grading filters above the course list. */
-function renderGradeFilters() {
-  const btn = $('#cat-grade-btn'), host = $('#cat-grading');
-  const on = App.catGrade || (App.catGrade = new Set());
-  btn.setAttribute('aria-expanded', String(!!App.catGradeOpen));
-  btn.classList.toggle('on', on.size > 0);
-  btn.textContent = on.size ? `Grading (${on.size})` : 'Grading';
-  host.hidden = !App.catGradeOpen;
-  if (!App.catGradeOpen) return;
-  const picked = pickedCourses();
+/* The course list's Settings: what each row shows is kept (store.prefs.catShow), filters last for the visit. */
+const CAT_SHOW = [
+  ['credits', 'Credits', true], ['parts', 'Lectures, labs and recitations', true], ['people', 'Instructors', true],
+  ['grading', 'Grading', false], ['compare', 'Compare button', false],
+];
+const catShows = (key) => (store.prefs.catShow || {})[key] ?? CAT_SHOW.find(([k]) => k === key)[2];
+const CAT_LEVELS = { ug: 'Undergrad', gr: 'Graduate', prep: 'Prep' };
+
+function setCatSettings(open) {
+  $('#cat-settings').hidden = !open;
+  $('#cat-set-btn').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  loadExtras();
+  $('#cat-show').innerHTML = CAT_SHOW.map(([k, l]) => `<label class="cat-check"><input type="checkbox" data-cat-show="${k}"${catShows(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('');
+  $('#cat-grade-list').innerHTML = GRADE_FILTERS.map(([k, l]) => `<label class="cat-check"><input type="checkbox" data-grade-f="${k}"${App.catGrade.has(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('');
+}
+
+/** What is switched on, under the search box: each filter with its own ✕, and the colours' meaning while grading shows. */
+function renderCatActive() {
+  const on = [...(CAT_LEVELS[App.catLevel] ? [['level', CAT_LEVELS[App.catLevel]]] : []),
+    ...($('#cat-nopre').checked ? [['nopre', 'No prerequisites']] : []), ...($('#cat-nottaken').checked ? [['nottaken', 'Not taken yet']] : []),
+    ...GRADE_FILTERS.filter(([k]) => App.catGrade.has(k))];
+  const picked = catShows('compare') ? pickedCourses() : [];
+  $('#cat-set-btn').classList.toggle('on', on.length > 0);
   const known = App.idx.courses.filter((c) => courseGrading(c.code)).length;
   const older = !App.syllabi && App.extras && App.extras.old && App.extras.old[0];
-  host.innerHTML = `<div class="cat-chips">${GRADE_FILTERS.map(([k, l]) => `<button type="button" class="chip-btn" data-grade-f="${k}" aria-pressed="${on.has(k)}">${esc(l)}</button>`).join('')}
-    ${picked.length ? `<button type="button" class="btn small" data-view="compare">${icon('scale')} Compare ${picked.length}</button>` : ''}</div>
-    <p class="cat-sub">${known ? `Known for ${known} of this term's ${App.idx.courses.length} courses, from ${older ? `the ${esc(termLabel(older.term))} syllabi, so it may change` : 'their syllabi'}. The others are left out while a filter is on.` : 'No syllabus has been read for this term\'s courses yet.'}</p>
-    ${known ? `<p class="gb-legend">${GR_KINDS.map(([k, l]) => `<span><i class="gk-${k}"></i>${l}</span>`).join('')}</p>` : ''}`;
+  $('#cat-grade-note').textContent = known ? `Exams, projects and attendance are known for ${known} of ${App.idx.courses.length} courses, from ${older ? `the ${termLabel(older.term)} syllabi, so they may change` : 'their syllabi'}. The others are left out when you tick one.`
+    : 'No syllabus has been read for this term\'s courses yet.';
+  const host = $('#cat-active');
+  host.hidden = !on.length && !picked.length && !catShows('grading');
+  host.innerHTML = `${on.length || picked.length ? `<div class="cat-chips">${on.map(([k, l]) => `<button type="button" class="chip-btn" data-cat-off="${k}" aria-pressed="true" aria-label="Remove filter: ${esc(l)}">${esc(l)} ✕</button>`).join('')}
+      ${picked.length ? `<button type="button" class="btn small" data-view="compare">${icon('scale')} Compare ${picked.length}</button>` : ''}</div>` : ''}
+    ${catShows('grading') && known ? `<p class="gb-legend">${GR_KINDS.map(([k, l]) => `<span><i class="gk-${k}"></i>${l}</span>`).join('')}</p>` : ''}`;
+}
+
+function catFilterOff(key) {
+  if (key === 'level') setCatLevel('all');
+  else if (key === 'nopre' || key === 'nottaken') $(`#cat-${key}`).checked = false;
+  else App.catGrade.delete(key);
+  const box = $(`#cat-settings [data-grade-f="${key}"]`);
+  if (box) box.checked = false;
+  App.catalogLimit = 80;
+  renderCatalog();
+}
+
+function setCatLevel(level) {
+  App.catLevel = level;
+  $$('#cat-level button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.level === level)));
 }
 const gradePasses = (code, wanted) => { const f = gradingFacts(code); return !!f && [...wanted].every((k) => f[k]); };
 
@@ -6287,17 +6322,19 @@ function renderFriends() {
 }
 
 function bindCompareAndFriends() {
-  // grading filters
-  $('#cat-grade-btn').addEventListener('click', () => { App.catGradeOpen = !App.catGradeOpen; if (!App.catGradeOpen) App.catGrade = new Set(); App.catalogLimit = 80; loadExtras(); renderCatalog(); });
-  $('#cat-grading').addEventListener('click', (e) => {
-    const f = e.target.closest('[data-grade-f]');
-    if (!f) return;
-    const key = f.dataset.gradeF;
-    if (App.catGrade.has(key)) App.catGrade.delete(key); else App.catGrade.add(key);
+  // the course list's Settings
+  $('#cat-set-btn').addEventListener('click', () => setCatSettings($('#cat-settings').hidden));
+  $('#cat-set-done').addEventListener('click', () => { setCatSettings(false); $('#cat-set-btn').focus(); });
+  $('#cat-settings').addEventListener('change', (e) => {
+    const { catShow, gradeF } = e.target.dataset;
+    if (catShow) { store.prefs.catShow = { ...(store.prefs.catShow || {}), [catShow]: e.target.checked }; save(); }
+    if (gradeF) { if (e.target.checked) App.catGrade.add(gradeF); else App.catGrade.delete(gradeF); }
     App.catalogLimit = 80;
     renderCatalog();
-    $(`#cat-grading [data-grade-f="${key}"]`).focus({ preventScroll: true });
   });
+  $('#cat-active').addEventListener('click', (e) => { const f = e.target.closest('[data-cat-off]'); if (f) { catFilterOff(f.dataset.catOff); $('#cat-set-btn').focus({ preventScroll: true }); } });
+  document.addEventListener('click', (e) => { if (!$('#cat-settings').hidden && e.target.isConnected && !e.target.closest('#cat-settings, #cat-set-btn')) setCatSettings(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#cat-settings').hidden) { setCatSettings(false); $('#cat-set-btn').focus(); } });
   document.addEventListener('click', (e) => {
     const open = e.target.closest('[data-cmp-open]'), pick = e.target.closest('[data-cmp-pick]');
     if (open) {
@@ -6863,6 +6900,7 @@ function setView(view) {
   bar.forEach((b) => b.setAttribute('aria-selected', String(b === exact)));
   $('#more-btn').classList.toggle('on', !exact);
   navMenu(null);
+  setCatSettings(false);
   renderSubnav();
   if (view !== 'guides' && location.hash.startsWith('#guide/')) history.replaceState(null, '', location.pathname + location.search);
   render();
@@ -7521,13 +7559,8 @@ function bindEvents() {
   // catalog
   $('#cat-search').addEventListener('input', () => { App.catalogLimit = 80; renderCatalog(); });
   $('#cat-subject').addEventListener('change', () => { App.catalogLimit = 80; renderCatalog(); });
-  $$('#cat-level button').forEach((b) => b.addEventListener('click', () => {
-    App.catLevel = b.dataset.level;
-    $$('#cat-level button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    renderCatalog();
-  }));
-  ['#cat-nopre', '#cat-nottaken'].forEach((x) => $(x).addEventListener('change', () => { App.catalogLimit = 80; renderCatalog(); }));
-  $('#cat-finder').addEventListener('click', openFinder);
+  $$('#cat-level button').forEach((b) => b.addEventListener('click', () => { setCatLevel(b.dataset.level); App.catalogLimit = 80; renderCatalog(); }));
+  $('#cat-finder').addEventListener('click', () => { setCatSettings(false); openFinder(); });
   $('#cat-head').addEventListener('click', (e) => {
     const sub = e.target.closest('[data-cat-sub]');
     if (!sub) return;

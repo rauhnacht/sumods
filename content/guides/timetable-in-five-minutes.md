@@ -56,4 +56,4 @@ The **Plan 1 ▾** menu above the grid holds as many plans as you like for the s
 - **Save as image** makes a picture of your week. For a background sized to your phone, tablet or desktop, use **Tools → Wallpaper**.
 - **Copy share link** sends your timetable to a friend; it opens read-only until they save it as a plan of their own.
 - **This term → Friends** takes your friends' share links and shows the hours you are all free and the classes you share. The links stay in your browser.
-- **Courses → Grading** filters by what a syllabus asks: no final, mostly projects, no attendance requirement. **Compare** puts up to three courses side by side.
+- **Courses → Settings** picks what the list shows, grading included, and filters by what a syllabus asks: no final, mostly projects, no attendance requirement. **Courses → Compare** puts up to three courses side by side.

@@ -1449,10 +1449,20 @@ footer .credits, .home-foot .credits { display: block; margin-top: 10px; }
 .seat-hist summary { cursor: pointer; font-size: 13.5px; font-weight: 600; padding: 4px 0; }
 .seat-hist .hist-more summary { font-weight: 500; color: var(--ink-2); }
 .seat-hist .sec-table { margin: 4px 0 8px; }
-.cat-grade-btn.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-#cat-grading { margin: 0 0 12px; }
-#cat-grading .cat-chips { margin-bottom: 6px; align-items: center; }
-#cat-grading .cat-sub { margin: 0; }
+.cat-filters { position: relative; }
+#cat-set-btn { display: inline-flex; align-items: center; gap: 7px; }
+#cat-set-btn.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.cat-settings { position: absolute; top: calc(100% + 6px); right: 0; z-index: 35; width: min(600px, 100%); display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px 24px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; box-shadow: var(--shadow); padding: 16px; }
+.cat-settings[hidden] { display: none; }
+.cat-settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.cat-settings legend { font-weight: 700; font-size: 14px; padding: 0; margin-bottom: 6px; }
+.cat-settings .cat-check { display: flex; gap: 9px; padding: 6px 0; font-weight: 500; color: var(--ink); cursor: pointer; }
+.cat-settings .seg { margin: 2px 0 6px; }
+.cat-set-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--rule); padding-top: 12px; }
+#cat-active { margin: 0 0 12px; }
+#cat-active .cat-chips { margin-bottom: 6px; align-items: center; }
+@media (max-width: 640px) { .cat-settings { grid-template-columns: minmax(0, 1fr); } }
 .cat-grade { padding: 0 12px 11px; max-width: 560px; }
 .cat-grade .cat-sub { display: block; margin-top: 4px; }
 .cat-grade .gb { height: 8px; }
