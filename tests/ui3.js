@@ -874,6 +874,21 @@ async function choosingTest() {
   check('a friend can be left out for now', await p.locator('.fr-week').count() === 0 && await p.locator('.fr-chip.off').count() === 1);
   await p.click('.fr-chip [data-fr-drop]');
   check('and removed', await p.locator('.fr-chip').count() === 0 && await p.locator('#fr-form').count() === 1);
+  // plan to graduation: the published semesters, fitted, added and undone
+  await p.evaluate(async () => { Object.assign(planState(), { program: 'BSMAT', entry: '202602', program2: null, minors: [], terms: [{ id: '202501', courses: [{ code: 'MATH 101', grade: 'B' }] }], grad: null }); await refreshRequirements(); setView('plan'); });
+  await p.click('[data-grad="open"]');
+  check('the published plan shows eight semesters with taken courses ticked', await p.locator('.grad .sem-card').count() === 9 && await p.locator('.grad-row.done').count() === 1 && await p.locator('.grad a[href^="https://mat.sabanciuniv.edu"]').count() === 1);
+  await p.click('.grad-foot [data-grad="fit"]');
+  const fitted = await p.textContent('.grad');
+  check('the fitted plan says it is an estimate and leaves out what is taken', /estimate, not an official plan/.test(fitted) && !/MATH 101/.test(fitted) && /MAT 306/.test(fitted) && /Core elective/.test(fitted));
+  await p.click('[data-grad="apply"]');
+  const terms = await p.evaluate(() => planState().terms.length);
+  const opens = await p.locator('.sem-open').count();
+  await p.click('.toast button');
+  check('it goes into the plan with open places for electives, and can be undone', terms > 6 && opens > 3 && await p.evaluate(() => planState().terms.length) === 1, `${terms} ${opens}`);
+  await p.evaluate(() => { delete App.tracks.programs.BSMAT; renderPlanner(); });
+  check('a programme without a published plan says so', /found no published course plan for Materials/i.test(await p.textContent('.grad')) && await p.locator('[data-grad="track"]').count() === 0);
+  await p.evaluate(() => { planState().terms = []; setView('friends'); });
   await p.fill('#fr-link', 'https://example.com'); await p.press('#fr-link', 'Enter');
   check('anything but a share link is refused', await p.evaluate(() => store.friends.length) === 0);
   // from an opened link

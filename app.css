@@ -640,6 +640,30 @@ button.plan-item:hover { background: var(--surface-2); }
 :root[data-theme="dark"] .sem-row.warn, :root:not([data-theme="light"]) .sem-row.warn,
 :root[data-theme="dark"] .sem-issue, :root:not([data-theme="light"]) .sem-issue { color: #ffc766; }
 
+/* plan to graduation */
+.grad { margin: 0 0 16px; padding: 14px 16px; }
+.grad-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.grad-head h3 { margin: 0 0 2px; font-size: 17px; }
+.grad-head .cat-sub { margin: 0; }
+.grad-head .btn { flex: none; }
+.grad-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0; font-size: 13px; color: var(--ink-2); }
+.grad-bar label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.grad-bar .select { max-width: 230px; }
+.grad-lead { margin: 0 0 10px; }
+.grad .plan-grid { margin-bottom: 12px; }
+.grad .sem-card { background: var(--surface-2); }
+.grad-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 0; border-top: 1px solid var(--rule); }
+.grad-row .sem-title { flex: 1 1 0; min-width: 60px; }
+.grad-row small { flex-basis: 100%; font-size: 11.5px; color: var(--ink-3); }
+.grad-row i { width: 14px; font-style: normal; font-weight: 700; color: var(--ok); }
+.grad-row.done .sem-code, .grad-row.done .sem-title { color: var(--ink-3); }
+.grad-row.open > span:first-of-type { flex: 1; font-size: 13px; color: var(--ink-2); font-style: italic; }
+.grad-sub { margin: 4px 0 8px; font-size: 14px; }
+.grad .cat-sub { margin: 0 0 8px; max-width: 90ch; }
+.grad-foot { margin-top: 12px; }
+.sem-open { grid-template-columns: auto minmax(0, 1fr) auto; font-size: 13px; }
+.sem-open small { color: var(--ink-3); }
+
 /* Today: the next days as compact cards (phone first). One header line per day, classes beneath, quiet days collapse to a line. */
 .today-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 720px; }
 .day-card { min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); padding: 10px 14px 6px; }

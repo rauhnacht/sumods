@@ -75,6 +75,7 @@ scraper/seats.py     seat availability per CRN
 - **Grading** — filter courses by what their syllabus asks (no final, mostly projects, no attendance
   requirement) and compare up to three side by side. A term without syllabi yet uses the newest earlier one's
 - **How fast sections filled** — per section, from earlier registrations (`data/seat-history.json`)
+- **Plan to graduation** — the faculty's recommended semesters (`data/tracks.json`, typed in from the published plans; `checked` is the date they were read) fitted to the courses a student has left. `node tests/grad.js` checks the rules over every programme and track
 - **Friends** — paste friends' share links to see common free hours and shared classes; kept in the browser
 - **Seats** — capacity and remaining seats per section in the course panel, the section
   pickers, the CRN list and the registration table; a full section you picked gets a warning,

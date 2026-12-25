@@ -1,7 +1,7 @@
 ---
 title: Plan your degree term by term
 description: Import your transcript, lay out the terms ahead and watch your requirements fill up.
-updated: 2026-12-24
+updated: 2026-12-25
 order: 6
 tag: Plan
 ---
@@ -21,6 +21,14 @@ Add future terms and drop courses into them. SUMods warns you when
 The timetable and the plan stay in step: courses you put in this term's timetable appear in the plan.
 
 ![Terms in the degree plan, with warnings for missing prerequisites.](plan.webp)
+
+## Plan to graduation
+
+On the degree plan, **Plan to graduation** shows your faculty's recommended semesters with the courses you've taken ticked. Pick a track (Computer Science has fast tracks, Electronics has four) or an area for your electives, then **Fit this to my terms**: the courses you still need are laid out over the terms ahead, each after its prerequisites and in a term it is usually offered. **Add these to my plan** copies them into your terms; you can undo it, and courses you placed yourself stay where they are.
+
+- Computer Science, Electronics, Industrial, Materials, Mechatronics and Data Science follow the plans the faculty publishes. We found none for the other programmes, so there the order is SUMods' own estimate.
+- Electives stay open places such as "Core elective": click one to see the courses that fill it.
+- It is an estimate. It doesn't check class times, and later terms go by when a course ran in the last three years. Talk to your advisor before you rely on it.
 
 ## Requirements
 

@@ -65,6 +65,8 @@ def main():
         "catalog": json.loads(catalog_path.read_text(encoding="utf-8")) if catalog_path.exists() else None,
         "bookings": json.loads((ROOT / "data" / "bookings.json").read_text(encoding="utf-8"))
                     if (ROOT / "data" / "bookings.json").exists() else None,
+        "tracks": json.loads((ROOT / "data" / "tracks.json").read_text(encoding="utf-8"))
+                  if (ROOT / "data" / "tracks.json").exists() else None,
         "seatHistory": json.loads((ROOT / "data" / "seat-history.json").read_text(encoding="utf-8"))
                        if (ROOT / "data" / "seat-history.json").exists() else None,
         "guides": guides_bundle(),

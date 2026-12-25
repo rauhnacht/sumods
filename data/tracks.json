@@ -1,0 +1,320 @@
+{
+ "schema": 1,
+ "checked": "2026-12-25",
+ "common": {
+  "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+  "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102"]
+ },
+ "credits": {
+  "ENS 491": 80,
+  "DSA 492": 91
+ },
+ "same": [
+  ["CIP 101N", "CIP 101"],
+  ["DSA 210", "CS 210"],
+  ["PROJ 201", "PROJ 102"]
+ ],
+ "programs": {
+  "BSCS": {
+   "source": "https://cs.sabanciuniv.edu/en/education/undergraduate",
+   "prereq": {
+    "ENS 491": [
+     ["CS 300"]
+    ]
+   },
+   "tracks": [
+    {
+     "id": "std",
+     "name": "Recommended plan",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102"],
+      "3": ["PROJ 201", "HUM 2xx", "CS 201", "MATH 212", "MATH 203", "PHYS 113"],
+      "4": ["CS 204", "MATH 204", "DSA 210", "Core", "Core", "area or free elective"],
+      "5": ["CS 300", "CS 303", "CS 306", "Core", "Core", "area or free elective"],
+      "6": ["CS 301", "CS 308", "Core", "Core", "Core", "area or free elective", "SPS 303"],
+      "6.5": ["CS 395"],
+      "7": ["ENS 491", "Core", "Core", "Core", "Core", "Core", "area or free elective"],
+      "8": ["ENS 492", "Core", "Core", "Core", "Core", "area or free elective"]
+     }
+    },
+    {
+     "id": "fast1",
+     "name": "Fast track 1",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102", "CS 201"],
+      "3": ["PROJ 201", "HUM 2xx", "CS 204", "MATH 203", "MATH 204", "PHYS 113"],
+      "4": ["CS 300", "MATH 212", "DSA 210", "CS 306", "Core", "area or free elective"],
+      "5": ["CS 301", "CS 303", "CS 308", "Core", "Core", "area or free elective"],
+      "6": ["Core", "Core", "Core", "Core", "area or free elective", "SPS 303"],
+      "6.5": ["CS 395"],
+      "7": ["ENS 491", "Core", "Core", "Core", "Core", "Core", "area or free elective"],
+      "8": ["ENS 492", "Core", "Core", "Core", "Core", "area or free elective"]
+     }
+    },
+    {
+     "id": "fast2",
+     "name": "Fast track 2 (summer: CS 201, MATH 203)",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102"],
+      "2.5": ["CS 201", "MATH 203"],
+      "3": ["PROJ 201", "HUM 2xx", "CS 204", "DSA 210", "MATH 212", "MATH 204"],
+      "4": ["CS 300", "CS 303", "CS 306", "Core", "area or free elective", "PHYS 113"],
+      "5": ["CS 301", "CS 308", "Core", "Core", "Core", "area or free elective"],
+      "6": ["Core", "Core", "Core", "Core", "area or free elective", "SPS 303"],
+      "6.5": ["CS 395"],
+      "7": ["ENS 491", "Core", "Core", "Core", "Core", "Core", "area or free elective"],
+      "8": ["ENS 492", "Core", "Core", "Core", "area or free elective"]
+     }
+    },
+    {
+     "id": "fast3",
+     "name": "Fast track 3 (summer: CS 204)",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102", "CS 201"],
+      "2.5": ["CS 204"],
+      "3": ["PROJ 201", "HUM 2xx", "CS 300", "MATH 203", "MATH 204", "PHYS 113"],
+      "4": ["CS 301", "DSA 210", "MATH 212", "CS 306", "Core", "area or free elective"],
+      "5": ["CS 303", "CS 308", "Core", "Core", "Core", "area or free elective"],
+      "6": ["Core", "Core", "Core", "Core", "area or free elective", "SPS 303"],
+      "6.5": ["CS 395"],
+      "7": ["ENS 491", "Core", "Core", "Core", "Core", "Core", "area or free elective"],
+      "8": ["ENS 492", "Core", "Core", "Core", "area or free elective"]
+     }
+    }
+   ],
+   "focus": []
+  },
+  "BSEE": {
+   "source": "https://ee.sabanciuniv.edu/en/undergraduate/recommended-course-plans",
+   "tracks": [
+    {
+     "id": "t1",
+     "name": "Track 1",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102", "PHYS 113"],
+      "3": ["CS 201", "ENS 203", "ENS 211", "MATH 201", "MATH 204", "PROJ 201"],
+      "4": ["ENS 201", "EE 202", "ENS 206", "MATH 202", "MATH 203", "EE 200"],
+      "5": ["EE 321", "EE pool 1", "EE pool 1", "SPS 303", "EE pool 2 or area elective"],
+      "6": ["EE 308", "EE pool 1", "EE pool 1", "EE pool 2 or area elective", "HUM 2xx"],
+      "6.5": ["EE 395"],
+      "7": ["ENS 491", "EE pool 3 or 4", "EE pool 3 or 4", "Free elective", "Area elective"],
+      "8": ["ENS 492", "EE pool 3 or 4", "Area elective", "Free elective", "Free elective"]
+     }
+    },
+    {
+     "id": "t1a",
+     "name": "Track 1A: SU-ADI RFIC and systems",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102", "PHYS 113"],
+      "3": ["CS 201", "ENS 203", "ENS 211", "MATH 201", "MATH 204", "PROJ 201"],
+      "4": ["ENS 201", "EE 202", "ENS 206", "MATH 202", "MATH 203", "EE 200"],
+      "5": ["EE 321", "EE 303", "EE 307", "SPS 303", "EE pool 2"],
+      "6": ["EE 308", "EE 306", "EE 302", "EE 310", "HUM 2xx", "Area elective"],
+      "6.5": ["EE 395"],
+      "7": ["ENS 491", "EE 411", "EE 409", "EE pool 3", "Free elective", "Area elective"],
+      "8": ["ENS 492", "EE 412", "EE 420", "EE 406", "EE pool 3", "Free elective", "Free elective"]
+     }
+    },
+    {
+     "id": "t1b",
+     "name": "Track 1B: digital circuits and systems",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102", "PHYS 113"],
+      "3": ["CS 201", "ENS 203", "ENS 211", "MATH 201", "MATH 204", "PROJ 201"],
+      "4": ["ENS 201", "EE 202", "ENS 206", "MATH 202", "MATH 203", "EE 200"],
+      "5": ["EE 321", "EE 303", "EE 307", "SPS 303", "EE pool 2"],
+      "6": ["EE 308", "EE 302", "EE 310", "EE 306", "HUM 2xx", "Area elective"],
+      "6.5": ["EE 395"],
+      "7": ["ENS 491", "EE 401", "EE 423", "EE pool 3 or area elective", "Free elective", "Area elective"],
+      "8": ["ENS 492", "EE 402", "EE 426", "Area elective", "Free elective", "Free elective"]
+     }
+    },
+    {
+     "id": "t2",
+     "name": "Track 2",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102", "PHYS 113"],
+      "3": ["CS 201", "ENS 203", "ENS 211", "MATH 201", "MATH 204", "PROJ 201"],
+      "4": ["ENS 201", "EE 202", "ENS 206", "MATH 202", "MATH 203", "EE 200"],
+      "5": ["CS 303", "EE pool 2", "EE pool 2", "SPS 303", "EE pool 1 or area elective"],
+      "6": ["EE 308", "EE pool 2", "EE pool 2", "EE pool 1 or area elective", "HUM 2xx"],
+      "6.5": ["EE 395"],
+      "7": ["ENS 491", "EE pool 3 or 4", "EE pool 3 or 4", "Free elective", "Area elective"],
+      "8": ["ENS 492", "EE pool 3 or 4", "Area elective", "Free elective", "Free elective"]
+     }
+    }
+   ],
+   "pools": {
+    "EE pool 1": ["EE 303", "EE 307", "EE 302", "EE 306", "EE 310"],
+    "EE pool 2": ["EE 311", "EE 313", "EE 312", "EE 314"],
+    "EE pool 3": ["EE 401", "EE 402", "EE 403", "EE 404", "EE 406", "EE 407", "EE 409", "EE 411", "EE 412", "EE 423", "EE 426", "EE 440", "EE 473"],
+    "EE pool 4": ["EE 413", "EE 414", "EE 415", "EE 417", "EE 410", "EE 419"]
+   },
+   "focus": []
+  },
+  "BSMS": {
+   "source": "https://ie.sabanciuniv.edu/en/onerilen-ders-plani",
+   "prereq": {
+    "ENS 491": [
+     ["IE 305", "IE 312"]
+    ]
+   },
+   "tracks": [
+    {
+     "id": "std",
+     "name": "Recommended plan",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102"],
+      "3": ["PROJ 201", "ENS 208", "DSA 201", "MATH 212", "MATH 203", "Core elective"],
+      "4": ["IE 311", "PHYS 113", "MATH 306", "Core elective", "HUM 2xx"],
+      "5": ["IE 312", "IE 303", "IE 305", "Area elective", "Core elective", "Free elective"],
+      "6": ["IE 313", "Core elective", "Core elective", "Free elective", "SPS 303"],
+      "6.5": ["IE 395"],
+      "7": ["ENS 491", "Core elective", "Core elective", "Area elective", "Free elective", "Free elective"],
+      "8": ["ENS 492", "Core elective", "Core elective", "Area elective", "Free elective"]
+     }
+    }
+   ],
+   "focus": [
+    {
+     "name": "Production and service systems",
+     "codes": ["IE 306", "IE 413", "IE 409", "IE 414", "IE 417", "IE 304", "IE 401"]
+    },
+    {
+     "name": "Integrated manufacturing",
+     "codes": ["ENS 204", "IE 408", "ME 308", "ME 403", "CS 408", "EE 404", "ENS 209", "IE 309", "IE 402", "IE 416"]
+    },
+    {
+     "name": "Software engineering",
+     "codes": ["MATH 204", "CS 300", "CS 301", "CS 305", "CS 306", "CS 308", "CS 404", "CS 408", "IE 413"]
+    },
+    {
+     "name": "Operations research",
+     "codes": ["IE 408", "IE 405", "IE 411", "CS 404", "CS 406", "CS 407", "ENS 409", "IE 501", "IE 503"]
+    }
+   ]
+  },
+  "BSMAT": {
+   "source": "https://mat.sabanciuniv.edu/en/recommended-course-plan",
+   "prereq": {
+    "ENS 491": [
+     ["MAT 314", "MAT 312"]
+    ]
+   },
+   "tracks": [
+    {
+     "id": "std",
+     "name": "Recommended plan",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102"],
+      "3": ["PROJ 201", "ENS 205", "ENS 202", "CHEM 212", "MATH 203", "Elective", "Elective"],
+      "4": ["MAT 204", "NS 218", "MATH 212", "PHYS 113", "MAT 206", "ENS 209"],
+      "5": ["MAT 312", "MAT 314", "MAT 305", "Elective", "Elective"],
+      "6": ["MAT 306", "MAT 307", "MAT 308", "MAT 302", "Elective"],
+      "6.5": ["MAT 395"],
+      "7": ["ENS 491", "MAT 401", "MAT 408", "Elective", "Elective"],
+      "8": ["ENS 492", "MAT 406", "Elective", "Elective", "Elective"]
+     }
+    }
+   ],
+   "focus": [
+    {
+     "name": "Inorganic materials processing and properties",
+     "codes": ["CS 201", "MAT 206", "MAT 308", "MAT 309", "MAT 401", "MAT 405", "MAT 406", "MAT 408", "MAT 422", "MAT 424", "EE 307"]
+    },
+    {
+     "name": "Polymers and biological materials",
+     "codes": ["CS 201", "NS 207", "MAT 302", "MAT 305", "MAT 402", "MAT 404", "BIO 321", "BIO 466", "ENS 222", "MAT 401", "MAT 416", "MAT 307"]
+    },
+    {
+     "name": "Structural materials and processing",
+     "codes": ["ENS 204", "MAT 309", "MAT 305", "MAT 307", "ME 301", "IE 309", "IE 402", "IE 416", "MAT 402", "ME 302", "ME 303", "ME 415", "MAT 48004"]
+    },
+    {
+     "name": "Electronic materials",
+     "codes": ["ENS 203", "EE 307", "MAT 308", "PHYS 302", "PHYS 303", "ME 402", "EE 407", "EE 408", "ENS 201", "NS 214", "PHYS 492"]
+    },
+    {
+     "name": "Manufacturing and design",
+     "codes": ["ENS 209", "IE 309", "MAT 307", "MAT 424", "MAT 402", "VA 201", "VA 202", "MAT 48004", "ENS 410", "IE 402", "IE 416", "IF 402", "VA 405", "MGMT 402"]
+    }
+   ]
+  },
+  "BSME": {
+   "source": "https://me.sabanciuniv.edu/en/undergraduate/recommended-course-plans",
+   "prereq": {
+    "ENS 491": [
+     ["ME 301", "ME 303"]
+    ]
+   },
+   "tracks": [
+    {
+     "id": "std",
+     "name": "Recommended plan",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102", "PHYS 113"],
+      "3": ["PROJ 201", "CS 201", "ENS 203", "ENS 204", "MATH 212", "HUM 2xx"],
+      "4": ["ENS 206", "ENS 214", "SPS 303", "Core", "Core", "Core", "area or free elective"],
+      "5": ["ME 301", "ME 303", "Core", "Core", "Core", "area or free elective"],
+      "6": ["ME 305", "ENS 311", "Core", "Core", "Core", "area or free elective"],
+      "6.5": ["ME 395"],
+      "7": ["ME 425", "CS 404", "ENS 491", "Core", "Core", "area or free elective"],
+      "8": ["ME 403", "CS 412", "ENS 492", "Core", "Core", "area or free elective"]
+     }
+    }
+   ],
+   "focus": [
+    {
+     "name": "Robotics and control",
+     "codes": ["ENS 211", "ME 304", "ME 308", "ME 312", "ME 403", "ME 425", "ENS 409", "CS 404", "EE 417", "CS 412", "ME 407", "ME 441"]
+    },
+    {
+     "name": "Mechanical systems and design",
+     "codes": ["ENS 202", "ENS 205", "ENS 207", "ENS 209", "ENS 214", "ME 312", "IE 309", "ME 302", "ME 307", "ME 309", "ME 405", "ME 412", "ME 420", "ME 441", "IE 402"]
+    },
+    {
+     "name": "Electronics and computing",
+     "codes": ["CS 204", "EE 200", "EE 202", "ENS 211", "CS 303", "EE 312", "EE 308", "ENS 309", "CS 404", "CS 412", "ME 402", "EE 404", "EE 407", "EE 473", "ME 415", "ENS 409"]
+    }
+   ]
+  },
+  "BSDSA": {
+   "source": "https://fens.sabanciuniv.edu/sites/fens.sabanciuniv.edu/files/2024-09/dsa-suggested-course-plan.pdf",
+   "prereq": {
+    "DSA 492": [
+     ["DSA 201"],
+     ["DSA 210", "CS 210"]
+    ]
+   },
+   "tracks": [
+    {
+     "id": "std",
+     "name": "Recommended plan",
+     "plan": {
+      "1": ["MATH 101", "NS 101", "CIP 101N", "HIST 191", "SPS 101", "TLL 101", "IF 100"],
+      "2": ["MATH 102", "NS 102", "AL 102", "HIST 192", "SPS 102", "TLL 102"],
+      "3": ["PROJ 201", "HUM 2xx", "DSA 201", "MATH 201", "MATH 203", "Core", "area or free elective"],
+      "4": ["DSA 210", "MATH 306", "Core", "Core", "Core", "area or free elective"],
+      "5": ["ECON 301", "OPIM 390", "Core", "Core", "Core", "area or free elective"],
+      "6": ["DSA 301", "SPS 303", "Core", "Core", "Core", "area or free elective"],
+      "6.5": ["DSA 395"],
+      "7": ["DSA 492", "CS 412", "Core", "Core", "Core", "area or free elective"],
+      "8": ["Core", "Core", "Core", "Core", "Core", "area or free elective"]
+     }
+    }
+   ],
+   "focus": []
+  }
+ }
+}

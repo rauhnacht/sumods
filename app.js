@@ -2458,8 +2458,7 @@ const slotLabel = (slot) => (Array.isArray(slot) ? slot.join(' or ') : slot);
 const flatCourseCodes = (list) => (list || []).flatMap(slotCodes);
 const FAILING_GRADES = ['F', 'NA', 'W', 'U'];
 
-function requirementProgress(program) {
-  const planned = allPlanned();
+function requirementProgress(program, planned = allPlanned()) {
   const creditMap = program.credits || {};
   const coreCodes = new Set((program.groups || []).filter((g) => g.kind === 'core').flatMap((g) => flatCourseCodes(g.courses)));
   const used = new Set();
@@ -2954,6 +2953,7 @@ function renderPlanner() {
       ${stats}
     </div>
     ${reqHTML}
+    ${gradHTML()}
     <div class="plan-grid">
       ${plan.terms.map((term) => {
         const courses = term.courses.map(courseFacts);
@@ -2979,6 +2979,7 @@ function renderPlanner() {
               ${issues.length ? `<span class="sem-issue">${esc(issues.join('; '))}</span>` : ''}
             </div>`;
           }).join('')}
+          ${(term.open || []).map((x, i) => `<div class="sem-row sem-open"><button type="button" class="link-btn" data-choose="${esc(x.kind)}">${esc(x.label)}</button><small>choose one</small><button type="button" class="sem-x" data-close-open="${i}" aria-label="Remove this place">✕</button></div>`).join('')}
           ${App.addingTo === term.id
             ? `<div class="sem-add"><input type="search" class="sem-input" id="sem-input" placeholder="Course code" autocomplete="off">
                <div class="sem-results" id="sem-results"></div></div>`
@@ -3032,11 +3033,23 @@ function addToTerm(id, code, extra = {}) {
   if (!term) return;
   const existing = term.courses.find((c) => c.code === code);
   if (existing) Object.assign(existing, extra);
-  else term.courses.push({ code, ...extra });
+  else {
+    term.courses.push({ code, ...extra });
+    fillOpen(term, code);
+  }
   save();
   renderPlanner();
   const input = $('#sem-input');
   if (input) { input.value = ''; input.focus(); $('#sem-results').innerHTML = ''; }
+}
+
+/** A course added to a term takes the open place it belongs to ("Core elective"). */
+function fillOpen(term, code) {
+  if (!(term.open || []).length || !currentProgram()) return;
+  const kinds = (currentProgram().groups || []).filter((g) => flatCourseCodes(g.courses).includes(code)).map((g) => g.kind);
+  const kind = /^HUM /.test(code) ? 'hum' : kinds.includes('university') || kinds.includes('required') ? null : ['core', 'area'].find((k) => kinds.includes(k)) || 'free';
+  const i = term.open.findIndex((x) => x.kind === kind && (kind !== 'hum' || x.label[4] === code[4]));
+  if (i !== -1) term.open.splice(i, 1);
 }
 
 function removeFromTerm(id, code) {
@@ -3067,6 +3080,418 @@ function fillSuggested() {
     program.suggested[key].forEach((code) => addToTerm(id, code));
   });
   toast('Suggested plan filled in');
+}
+
+/* -------------------------------------------------- plan to graduation
+ * data/tracks.json holds the faculty's recommended semesters. gradPlan() takes one of them as the order and lays out
+ * what this student still needs: a course goes into the first term where its prerequisites are behind it, it is
+ * normally offered, and there is room. Programmes without a published plan get an order from course levels. */
+async function loadTracks() {
+  if (App.tracks !== undefined) return App.tracks;
+  App.tracks = window.SUMODS_DATA ? window.SUMODS_DATA.tracks || null : await fetchJSON('data/tracks.json').catch(() => null);
+  return App.tracks;
+}
+
+const isCourseCode = (s) => /^[A-Z]{2,5} \d{3,5}[A-Z]?$/.test(s);
+const sameCourse = (code) => ((App.tracks && App.tracks.same) || []).find((l) => l.includes(code)) || [code];
+const isInternship = (code) => / 395$/.test(code) || /intern/i.test(courseFacts(code).title);
+const gradCredits = (code) => { const i = courseInfo(code), f = courseFacts(code); return (i && i.credits) ?? f.credits ?? (isInternship(code) || /^CIP /.test(code) ? 0 : 3); };
+const termAfter = (id) => (id.slice(4) === '02' ? `${id.slice(0, 4)}03` : nextTerm(id));
+
+/** How often a course ran in a season over that season's last three terms since it first appeared: 0 to 1, null when never tried. */
+function seasonRate(code, part) {
+  const runs = sameCourse(code).map((c) => App.union.get(c)).filter(Boolean).flatMap((c) => [...c.terms]);
+  if (!runs.length || !App.catalog) return null;
+  const first = runs.slice().sort()[0];
+  const seen = App.catalog.terms.filter((t) => t.slice(4) === part && t >= first).sort().slice(-3);
+  return seen.length ? seen.filter((t) => runs.includes(t)).length / seen.length : null;
+}
+
+/** Whether a course is likely to run in a term: the real schedule when it is out, else at least half of the last three years. */
+function likelyOffered(code, term) {
+  const known = sameCourse(code).map((c) => App.union.get(c)).filter(Boolean);
+  if (!known.length) return true;                                              // not in the archive: nothing to go by
+  if (App.catalog && App.catalog.terms.includes(term)) return known.some((c) => c.terms.has(term));
+  const part = term.slice(4), rate = (p) => seasonRate(code, p) || 0;
+  if (part === '03') return rate('03') >= 0.5;
+  if (rate('01') < 0.5 && rate('02') < 0.5) return rate(part) > 0 ? rate(part) >= rate(part === '01' ? '02' : '01') : rate('01') + rate('02') === 0;
+  return rate(part) >= 0.5;
+}
+const lastRun = (code) => sameCourse(code).map((c) => App.union.get(c)).filter(Boolean).flatMap((c) => [...c.terms]).sort().pop() || null;
+const stillRuns = (code) => { const last = lastRun(code), now = App.catalog && App.catalog.terms.slice().sort().pop(); return !!last && !!now && Number(now.slice(0, 4)) - Number(last.slice(0, 4)) < 2; };
+
+function gradOptions() {
+  const plan = planState();
+  const o = plan.grad || (plan.grad = {});
+  const cur = currentProgram(), data = cur && App.tracks && App.tracks.programs[baseCode(cur.code)];
+  const track = data ? data.tracks.find((t) => t.id === o.track) || data.tracks[0] : null;
+  const focus = data ? data.focus.find((f) => f.name === o.focus) || null : null;
+  return { open: !!o.open, view: track && o.view !== 'fit' ? 'track' : 'fit', start: o.start && gradStarts().includes(o.start) ? o.start : gradStart(), cap: Number(o.cap) || 20, data, track, focus };
+}
+
+/** Terms that can come first: the newest published one and the next few. */
+function gradStarts() {
+  let id = ((App.index && App.index.terms) || []).map((t) => t.code).filter((t) => t.slice(4) !== '03').sort().pop() || '202601';
+  return Array.from({ length: 4 }, (_, i) => { if (i) id = nextTerm(id); return id; });
+}
+function gradStart() {
+  const ids = gradStarts(), plan = planState();
+  if (!plan.terms.some((t) => t.courses.some((c) => !c.auto))) return ids.find((t) => t.slice(4) === '01');       // nothing taken yet: semester 1 is a fall
+  // a term that already has a grade in it is behind the student, whatever the schedule says
+  const done = plan.terms.filter((t) => t.courses.some((c) => c.grade)).map((t) => t.id).pop() || '';
+  return ids.find((t) => t > done) || ids[0];
+}
+
+/** What a programme still asks for by name: [{ codes: [one of these], group }] and open choices such as one HUM 2xx course. */
+function namedNeeds(program, order) {
+  const slots = [], open = [];
+  (program.groups || []).forEach((g) => {
+    const listed = flatCourseCodes(g.courses);
+    if (g.kind === 'university') {
+      listed.filter((c) => /^[A-Z]+ 1\d\d/.test(c) || c === 'PROJ 201' || c === 'SPS 303').forEach((c) => slots.push({ codes: [c], group: g }));
+      (g.rules || []).forEach((r) => { const m = /HUM (\d)xx/.exec(r.label); if (m) open.push({ label: `HUM ${m[1]}xx`, codes: listed.filter((c) => c.startsWith(`HUM ${m[1]}`)), su: 3 }); });
+    }
+    if (g.kind !== 'required') return;
+    let list = (g.courses || []).map((s) => slotCodes(s).slice());
+    const join = (codes) => {
+      const hit = list.filter((s) => s.some((c) => codes.includes(c)));
+      if (hit.length < 2) return;
+      list[list.indexOf(hit[0])] = [...new Set(hit.flat())];
+      list = list.filter((s) => !hit.slice(1).includes(s) && s !== hit[0]);
+    };
+    (g.rules || []).filter((r) => r.anyOf).forEach((r) => {
+      if (r.anyOf.length > 1 && r.anyOf.every((a) => a.length === 1)) join(r.anyOf.flat());
+      const pair = r.anyOf.find((a) => a.length > 1);
+      if (pair) {                                                              // MATH 212, or MATH 201 + MATH 202
+        const single = r.anyOf.find((a) => a.length === 1), has = (c) => order.taken.has(c);
+        const drop = pair.some(has) && !has(single[0]) ? single : pair;
+        list = list.filter((s) => !s.every((c) => drop.includes(c)));
+      }
+    });
+    for (const m of String(g.note || '').matchAll(/([A-Z]{2,5} \d{3}) or ([A-Z]{2,5} \d{3})"? is required/g)) join([m[1], m[2]]);
+    // the page may list more than its credit target asks for (BAECON: one mathematics course out of a pool)
+    const su = (s) => Math.min(...s.map(gradCredits));
+    const wanted = (s) => list.some((o) => o !== s && o.some((c) => requirementGroups(c).some((grp) => grp.some((x) => s.includes(x)))));
+    const ruled = new Set((g.rules || []).filter((r) => r.anyOf).flatMap((r) => r.anyOf.flat()));
+    if (g.credits) {
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        const total = list.reduce((n, s) => n + su(s), 0);
+        if (su(list[i]) && total - su(list[i]) >= g.credits && list.length > (g.minCourses || 0) && !wanted(list[i]) && !list[i].some((c) => ruled.has(c)) && !list[i].some((c) => order.taken.has(c))) list.splice(i, 1);
+      }
+    }
+    list.forEach((codes) => slots.push({ codes, group: g }));
+  });
+  return { slots, open };
+}
+
+/** The semester (1 to 8, .5 for the summer after) a course belongs to: the track's, else a guess from its level. */
+function semesterOrder(track) {
+  const at = new Map();
+  const put = (plan) => Object.keys(plan).sort((a, b) => a - b).forEach((k) => plan[k].forEach((c) => { if (!at.has(c)) at.set(c, Number(k)); }));
+  if (track) put(track.plan);
+  if (App.tracks) put(App.tracks.common);
+  const known = (code) => {
+    const twin = sameCourse(code).find((c) => at.has(c));
+    if (twin) return at.get(twin);
+    if (code === 'MATH 212') return at.get('MATH 201') || at.get('MATH 202') || null;
+    return null;
+  };
+  const guess = (code) => {
+    if (isInternship(code)) return 6.5;
+    if (code === 'PROJ 201') return 3;
+    if (code === 'SPS 303') return 6;
+    if (code === 'HUM 2xx') return 4;
+    if (code === 'HUM 3xx') return 6;
+    if (code === 'ENS 492') return 8;
+    return { 1: 1, 2: 3, 3: 5, 4: 7 }[code.split(' ')[1][0]] || 7;
+  };
+  return { known, of: (code) => known(code) ?? guess(code) };
+}
+
+/** The fitted plan: { terms: [{ id, semester, items, open, fixed, su }], left, extra notes }. Everything it knows comes from the arguments and planState(). */
+function gradPlan(program, options) {
+  let best = layTerms(program, options, new Set());
+  // a suggested elective is not worth a longer degree: when only such courses fill the last term, leave the place open instead
+  const skip = new Set();
+  for (let i = 0; i < 6; i += 1) {
+    const last = best.terms[best.terms.length - 1];
+    if (!last || last.fixed.length || !last.items.length || !last.items.every((x) => x.optional)) break;
+    last.items.forEach((x) => skip.add(x.optional));
+    const next = layTerms(program, options, new Set(skip));
+    if (next.left.length > best.left.length || next.terms.length > best.terms.length) break;
+    best = next;
+  }
+  return best;
+}
+
+function layTerms(program, { track = null, focus = null, start, cap = 20, data = null }, skip) {
+  const plan = planState();
+  const passed = (c) => !(c.grade && FAILING_GRADES.includes(c.grade));
+  const before = plan.terms.filter((t) => t.id < start), after = plan.terms.filter((t) => t.id >= start);
+  const taken = new Map();
+  before.forEach((t) => t.courses.filter(passed).forEach((c) => sameCourse(c.code).forEach((x) => taken.set(x, t.id))));
+  const fixed = new Map();                                                     // what the student placed by hand stays where it is
+  after.forEach((t) => t.courses.filter((c) => passed(c) && (!c.auto || c.grade)).forEach((c) => sameCourse(c.code).forEach((x) => fixed.set(x, t.id))));
+  const has = (code) => taken.has(code) || fixed.has(code);
+  const order = semesterOrder(track);
+  const extraPrereq = (data && data.prereq) || {}, minCredits = (App.tracks && App.tracks.credits) || {};
+  const prereqs = (code) => {
+    const own = requirementGroups(code), add = extraPrereq[code] || (code === 'ENS 492' ? [['ENS 491']] : []);
+    return [...own, ...add.filter((g) => !own.some((o) => o.some((c) => g.includes(c))))];
+  };
+
+  // 1. the courses the programmes ask for by name
+  const items = new Map(), opens = [];
+  const pickOne = (codes, others) => {
+    const good = codes.filter((c) => stillRuns(c) || !lastRun(c));
+    const list = good.length ? good : codes;
+    return list.find((c) => others.some((o) => o !== c && requirementGroups(o).some((g) => g.includes(c) && !g.some((x) => x !== c && (others.includes(x) || codes.includes(x))))))
+      || list.filter((c) => order.known(c)).sort((a, b) => order.known(a) - order.known(b))[0] || list[0];
+  };
+  const all = [program, ...activePrograms().filter((p) => p !== program), ...minorPrograms()];
+  all.forEach((p, i) => {
+    const need = namedNeeds(p, { taken });
+    const names = need.slots.filter((s) => s.codes.length === 1).map((s) => s.codes[0]);
+    need.slots.forEach((s) => {
+      if (s.codes.some(has) || s.codes.some((c) => items.has(c))) return;
+      const code = pickOne(s.codes, names);
+      items.set(code, { code, su: gradCredits(code), kind: 'required', alts: s.codes.filter((c) => c !== code), why: i ? p.name.replace(/\s*\(.*$/, '') : '' });
+    });
+    if (!i) need.open.forEach((o) => { if (!o.codes.some(has)) opens.push({ ...o, kind: 'hum', order: order.of(o.label) }); });
+  });
+
+  // 2. anything those need first that nothing above covers
+  const close = (code, list, seen = new Set()) => {
+    if (seen.has(code)) return;
+    seen.add(code);
+    prereqs(code).forEach((group) => {
+      if (group.some((c) => has(c) || items.has(c) || list.has(c))) return;
+      const options = group.filter((c) => App.union.get(c));
+      const running = options.filter(stillRuns);
+      const pick = (running.length ? running : options).sort((a, b) => (order.known(a) ?? 99) - (order.known(b) ?? 99))[0];
+      if (!pick) return;                                                       // only old codes: the course page's own text has to do
+      list.set(pick, { code: pick, su: gradCredits(pick), kind: 'extra', alts: [], why: `needed for ${code}` });
+      close(pick, list, seen);
+    });
+  };
+  [...items.keys()].forEach((code) => { const more = new Map(); close(code, more); more.forEach((v, k) => items.set(k, v)); });
+
+  // 3. electives: the ones the track or the chosen focus names, as long as they fill a gap, then open places
+  const course = (code) => ({ ...courseFacts(code), credits: gradCredits(code), grade: 'A', term: 'x' });
+  const now = [...new Set([...before, ...after].flatMap((t) => t.courses.filter((c) => passed(c) && (t.id < start || !c.auto || c.grade)).map((c) => JSON.stringify({ ...courseFacts(c), grade: 'A', term: t.id }))))].map((s) => JSON.parse(s));
+  const progress = (more) => requirementProgress(program, [...now, ...[...items.keys(), ...more].filter((c) => !now.some((n) => n.code === c)).map(course)]);
+  const gaps = (list) => list.filter((r) => ['core', 'area', 'free'].includes(r.group.kind) && r.target)
+    .map((r) => ({ group: r.group, left: Math.max(0, r.target - r.doneCredits) }));
+  const total = (list) => gaps(list).reduce((n, g) => n + g.left, 0), openGroups = (list) => gaps(list).filter((g) => g.left > 0).length;
+  let left = total(progress([])), groups = openGroups(progress([]));
+  const listed = new Set((program.groups || []).filter((g) => ['core', 'area'].includes(g.kind)).flatMap((g) => flatCourseCodes(g.courses)));
+  const algebra = has('MATH 212') || items.has('MATH 212');                    // it replaces MATH 201 and MATH 202
+  const named = [...(focus ? focus.codes : []), ...(track ? Object.values(track.plan).flat().filter((c) => listed.has(c)) : [])]
+    .filter((c) => isCourseCode(c) && !(algebra && /^MATH 20[12]$/.test(c)));
+  [...new Set(named)].forEach((code) => {
+    if (left < 1 || skip.has(code) || has(code) || items.has(code) || !stillRuns(code) || [...items.values()].some((i) => i.alts.includes(code))) return;
+    const more = new Map([[code, { code, su: gradCredits(code), kind: 'elective', alts: [], why: '' }]]);
+    close(code, more);
+    const su = [...more.values()].reduce((n, i) => n + i.su, 0), result2 = progress([...more.keys()]), then = total(result2);
+    // worth a place when its credits count, or when it closes a group that had less than a course left
+    if (!su || (left - then < su * 0.75 && !(more.size === 1 && then < left && openGroups(result2) < groups))) return;
+    more.forEach((v, k) => items.set(k, { ...v, optional: code }));
+    left = then;
+    groups = openGroups(result2);
+  });
+  const result = progress([]);
+  gaps(result).forEach(({ group, left: su }) => {
+    const part = /\((.+?)( Courses)?\)/i.exec(group.name);                    // BAVACD has two core groups
+    const label = `${{ core: 'Core', area: 'Area', free: 'Free' }[group.kind]} elective${part ? `: ${part[1].toLowerCase()}` : ''}`;
+    for (let i = 0; i < Math.ceil((su - 0.5) / 3); i += 1) opens.push({ label, kind: group.kind, su: 3, order: 3 });
+  });
+  const sum = (list) => list.reduce((n, c) => n + (c.credits || 0), 0);
+  const planned = () => sum(now) + [...items.values()].reduce((n, i) => n + i.su, 0) + opens.reduce((n, o) => n + o.su, 0);
+  while (program.totalCredits && planned() < program.totalCredits - 0.5 && opens.length < 60) opens.push({ label: 'Free elective', kind: 'free', su: 3, order: 3 });
+
+  // 4. where each belongs, and how long a chain hangs on it
+  const at = new Map([...items.keys()].map((c) => [c, order.of(c)]));
+  for (let round = 0; round < 8; round += 1) {
+    items.forEach((_, c) => {
+      const needs = prereqs(c).map((g) => g.filter((x) => items.has(x))).filter((g) => g.length);
+      if (order.known(c) === null && !isInternship(c)) needs.forEach((g) => { const m = Math.min(...g.map((x) => at.get(x))) + 1; if (at.get(c) < m) at.set(c, m); });
+      needs.forEach((g) => g.forEach((x) => { if (order.known(x) === null && at.get(x) >= at.get(c)) at.set(x, Math.max(1, at.get(c) - 1)); }));
+    });
+  }
+  const chain = new Map();
+  const height = (c, path = []) => {
+    if (chain.has(c)) return chain.get(c);
+    if (path.includes(c)) return 0;
+    const next = [...items.keys()].filter((o) => o !== c && prereqs(o).some((g) => g.includes(c)));
+    const h = next.length ? 1 + Math.max(...next.map((o) => height(o, [...path, c]))) : 0;
+    chain.set(c, h);
+    return h;
+  };
+
+  // 5. term by term
+  const first = new Set(before.filter((t) => t.id.slice(4) !== '03' && t.courses.some((c) => /^[A-Z]+ \d{3}/.test(c.code))).map((t) => t.id)).size + 1;
+  const where = new Map([...taken].map(([c]) => [c, '000000']));
+  const wait = new Set(items.keys()), queue = opens.filter((o) => o.kind !== 'hum'), hums = opens.filter((o) => o.kind === 'hum').sort((a, b) => a.label.localeCompare(b.label));
+  const terms = [];
+  let earned = sum(now.filter((c) => c.term < start)), semester = first, id = start, humDone = opens.every((o) => o.label !== 'HUM 2xx');
+  const fixedIn = (t) => ((after.find((x) => x.id === t) || {}).courses || []).filter((c) => passed(c) && (!c.auto || c.grade));
+  const met = (code, t) => prereqs(code).every((g) => {
+    const known = g.filter((c) => where.has(c) || items.has(c) || fixed.has(c));
+    return !known.length || g.some((c) => (where.has(c) && where.get(c) < t) || (fixed.has(c) && fixed.get(c) < t));
+  });
+  const together = (code, t, picked) => requirementGroups(code, 'coreqCodes').every((g) => {
+    const known = g.filter((c) => items.has(c) || has(c));
+    return !known.length || g.some((c) => where.has(c) || (fixed.has(c) && fixed.get(c) <= t) || picked.has(c));
+  });
+  const regularLeft = () => [...wait].some((c) => !isInternship(c)) || queue.length || hums.length;
+  const lastFixed = after.filter((t) => t.courses.some((c) => !c.auto)).map((t) => t.id).pop() || '';
+
+  for (let guard = 0; guard < 45 && (wait.size || queue.length || hums.length || id <= lastFixed); guard += 1, id = termAfter(id)) {
+    const summer = id.slice(4) === '03', here = fixedIn(id), s = summer ? semester - 0.5 : semester;
+    const box = { id, semester: s, items: [], open: [], fixed: here.map((c) => c.code), su: sum(here.map((c) => ({ credits: gradCredits(c.code) }))) };
+    const picked = new Set();
+    const limit = summer ? Math.max(box.su, 8) : cap;
+    const take = (c) => { const it = items.get(c); box.items.push(it); box.su += it.su; picked.add(c); wait.delete(c); };
+    const fits = (c) => {
+      if (box.su + items.get(c).su > limit) return false;
+      if (isInternship(c)) {
+        // done over a summer; only someone with no summer left before their last term takes it alongside classes
+        if (summer ? !(s >= 6 || earned >= 64) : regularLeft() || !likelyOffered(c, id) || terms.some((t) => t.id.slice(4) === '03' && t.semester >= 6)) return false;
+        return met(c, id);
+      }
+      if (summer && !(at.get(c) % 1 && at.get(c) <= s && likelyOffered(c, id))) return false;
+      return (minCredits[c] === undefined || earned >= minCredits[c]) && (summer || likelyOffered(c, id)) && met(c, id);
+    };
+    const draw = (max, until) => {
+      for (;;) {
+        const ready = [...wait].filter((c) => at.get(c) <= until && fits(c) && box.su + items.get(c).su <= max)
+          .sort((a, b) => Math.max(at.get(a), first) - Math.max(at.get(b), first) || height(b) - height(a) || !!items.get(a).optional - !!items.get(b).optional || at.get(a) - at.get(b) || naturalKey(a).localeCompare(naturalKey(b)));
+        const c = ready.find((x) => together(x, id, new Set([...picked, x, ...ready]))) || null;
+        if (!c) return;
+        take(c);
+      }
+    };
+    draw(limit, summer ? s : Math.max(s, s >= 8 ? 99 : 0));
+    if (!summer) {
+      if (hums.length && hums[0].order <= s && box.su + 3 <= limit && (hums[0].label !== 'HUM 3xx' || humDone)) box.open.push(hums.shift());
+      box.su += box.open.reduce((n, o) => n + o.su, 0);
+      const remaining = box.su + [...wait].reduce((n, c) => n + items.get(c).su, 0) + [...queue, ...hums].reduce((n, o) => n + o.su, 0);
+      const target = Math.min(limit, Math.max(15, Math.ceil(remaining / Math.max(1, 9 - s))));
+      if (s >= 3) while (queue.length && box.su + 3 <= Math.min(limit, target + 1)) { const o = queue.shift(); box.open.push(o); box.su += o.su; }
+      if (box.su < 12) draw(Math.min(limit, target), s + 2);                   // a light term: bring the next ones forward
+      if (box.open.some((o) => o.label === 'HUM 2xx')) humDone = true;
+    }
+    box.items.forEach((i) => sameCourse(i.code).forEach((c) => where.set(c, id)));
+    here.forEach((c) => sameCourse(c.code).forEach((x) => where.set(x, id)));
+    earned += box.su;
+    if (box.items.length || box.open.length || box.fixed.length || (!summer && (wait.size || queue.length))) terms.push(box);
+    if (!summer) semester += 1;
+    // internship is all that is left and this was a spring: one summer more; after that nothing can change
+    if (guard > 30) break;
+  }
+  while (terms.length && !terms[terms.length - 1].items.length && !terms[terms.length - 1].open.length && !terms[terms.length - 1].fixed.length) terms.pop();
+
+  const unmet = result.flatMap((r) => (r.rules || []).filter((x) => !x.met && x.max === undefined && x.match !== '.' && !/^(One HUM|MATH 212|Only \d)/.test(x.label)).map((x) => `${r.group.name}: ${x.label.replace(/ — .*$/, '')}`));
+  result.filter((r) => ['engineering', 'basicscience'].includes(r.group.kind) && r.target && r.doneCredits < r.target)
+    .forEach((r) => unmet.push(`${r.group.name}: ${Math.round((r.target - r.doneCredits) * 10) / 10} more ECTS`));
+  if (opens.some((o) => o.kind !== 'hum') === false) unmet.length = 0;
+  const others = all.slice(1).map((p) => ({ name: p.name, left: total(requirementProgress(p, [...now, ...[...items.keys()].map(course)])) })).filter((p) => p.left > 0);
+  return { terms, left: [...wait], unmet, others, taken, fixed, first, rare: [...items.keys()].filter((c) => lastRun(c) && !stillRuns(c)) };
+}
+
+const seasonTag = (code) => {
+  const f = seasonRate(code, '01') || 0, s = seasonRate(code, '02') || 0;
+  return f >= 0.5 && s < 0.5 ? 'usually Fall' : s >= 0.5 && f < 0.5 ? 'usually Spring' : '';
+};
+
+function gradHTML() {
+  const program = currentProgram();
+  if (!program || !App.union || !App.tracks || App.infoAll === undefined) return '';
+  const o = gradOptions(), name = esc(program.name.replace(/\s*\(.*$/, ''));
+  const intro = o.data ? `The faculty's recommended semesters for ${name}, and an estimate of how they fit the courses you have left.` : `An estimate of the terms you have left, from your requirements, prerequisites and when each course is usually offered.`;
+  const head = `<div class="grad-head"><div><h3>Plan to graduation</h3><p class="cat-sub">${intro}</p></div>
+    <button type="button" class="btn${o.open ? ' quiet' : ''}" data-grad="open" aria-expanded="${o.open}">${o.open ? 'Hide' : 'Show'}</button></div>`;
+  if (!o.open) return `<section class="card grad">${head}</section>`;
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
+  const fit = o.view === 'fit' ? gradPlan(program, o) : null;
+  const bar = `<div class="grad-bar">${o.data ? `<div class="seg"><button type="button" data-grad="track" aria-pressed="${!fit}">As published</button><button type="button" data-grad="fit" aria-pressed="${!!fit}">Fitted to you</button></div>` : ''}
+    ${o.data && o.data.tracks.length > 1 ? `<label>Track <select class="select" data-grad-set="track">${o.data.tracks.map((t) => opt(t.id, t.name, o.track.id)).join('')}</select></label>` : ''}
+    ${o.data && o.data.focus.length ? `<label>Electives from <select class="select" data-grad-set="focus">${opt('', 'Any area', o.focus ? o.focus.name : '')}${o.data.focus.map((f) => opt(f.name, f.name, o.focus ? o.focus.name : '')).join('')}</select></label>` : ''}
+    ${fit ? `<label>From <select class="select" data-grad-set="start">${gradStarts().map((t) => opt(t, termLabel(t), o.start)).join('')}</select></label>
+    <label>Up to <select class="select" data-grad-set="cap">${[15, 17, 18, 20, 22].map((n) => opt(String(n), `${n} SU a term`, String(o.cap))).join('')}</select></label>` : ''}</div>`;
+  return `<section class="card grad">${head}${bar}${fit ? gradFitHTML(program, o, fit) : gradTrackHTML(program, o)}</section>`;
+}
+
+const gradRow = (code, { cls = '', tag = '', mark = '' } = {}) => `<div class="grad-row${cls}">${mark}<button type="button" class="sem-code" data-open="${esc(code)}" title="${esc(isInternship(code) ? '' : seasonTag(code))}">${esc(code)}</button><span class="sem-title">${esc(courseFacts(code).title)}</span><span class="sem-cr">${gradCredits(code)}</span>${tag ? `<small>${esc(tag)}</small>` : ''}</div>`;
+const semesterName = (s) => (s % 1 ? `Summer after semester ${Math.floor(s)}` : `Semester ${s}`);
+
+function gradTrackHTML(program, o) {
+  const taken = new Set(planState().terms.flatMap((t) => t.courses.filter((c) => c.grade && !FAILING_GRADES.includes(c.grade)).flatMap((c) => sameCourse(c.code))));
+  const planned = new Set(planState().terms.flatMap((t) => t.courses.filter((c) => !c.grade).flatMap((c) => sameCourse(c.code))));
+  const plan = o.track.plan, codes = Object.values(plan).flat().filter(isCourseCode);
+  const cards = Object.keys(plan).sort((a, b) => a - b).map((k) => {
+    const rows = plan[k].map((c) => (isCourseCode(c) ? gradRow(c, { cls: taken.has(c) ? ' done' : planned.has(c) ? ' planned' : '', mark: `<i aria-label="${taken.has(c) ? 'Taken' : planned.has(c) ? 'In your plan' : 'Not taken'}">${taken.has(c) ? '✓' : planned.has(c) ? '◐' : ''}</i>` })
+      : `<div class="grad-row open"><i></i><span>${esc(c)}</span>${(o.data.pools || {})[c] ? `<small>${esc(o.data.pools[c].join(', '))}</small>` : ''}</div>`)).join('');
+    return `<div class="sem-card"><div class="sem-head"><b>${semesterName(Number(k))}</b></div>${rows}</div>`;
+  }).join('');
+  // the published plan is one sheet for everyone; the student's own list depends on the entry term
+  const need = namedNeeds(program, { taken: new Set() });
+  const missing = need.slots.filter((s) => !s.codes.some((c) => sameCourse(c).some((x) => codes.includes(x)))).map((s) => s.codes.join(' or '));
+  need.open.filter((h) => !Object.values(plan).flat().includes(h.label)).forEach((h) => missing.push(`one ${h.label} course`));
+  const listed = new Set((program.groups || []).filter((g) => ['university', 'required', 'core', 'area'].includes(g.kind)).flatMap((g) => flatCourseCodes(g.courses)).flatMap(sameCourse));
+  const loose = codes.filter((c) => !listed.has(c));
+  const focus = o.focus ? `<h4 class="grad-sub">${esc(o.focus.name)}: suggested electives</h4><div class="cat-chips">${o.focus.codes.map((c) => `<button type="button" class="chip-btn${taken.has(c) ? ' on' : ''}" data-open="${esc(c)}" title="${esc(courseFacts(c).title)}">${esc(c)} <small>${esc(!lastRun(c) ? 'not in our archive' : !stillRuns(c) ? `last given ${termLabel(lastRun(c))}` : seasonTag(c))}</small></button>`).join('')}</div>` : '';
+  return `<div class="plan-grid">${cards}</div>${focus}
+    ${missing.length || loose.length ? `<p class="cat-sub"><b>Your own requirements differ.</b> ${missing.length ? `Required for you but not on this plan: ${esc([...new Set(missing)].join(', '))}. ` : ''}${loose.length ? `On this plan but not on your list: ${esc([...new Set(loose)].join(', '))}.` : ''} "Fitted to you" follows your list.</p>` : ''}
+    <p class="cat-sub"><a href="${esc(o.data.source)}" target="_blank" rel="noopener">The faculty's page</a>, read on ${esc(fmtDate(App.tracks.checked))}. The faculty calls its plans suggestions; your degree audit decides.</p>
+    <div class="grad-foot"><button type="button" class="btn primary" data-grad="fit">Fit this to my terms</button></div>`;
+}
+
+function gradFitHTML(program, o, fit) {
+  const some = planState().terms.some((t) => t.courses.some((c) => !c.auto));
+  const last = fit.terms.length ? fit.terms[fit.terms.length - 1].id : null;
+  const cards = fit.terms.map((t) => `<div class="sem-card"><div class="sem-head"><b>${esc(termLabel(t.id))}</b><span>${t.su ? `${t.su} SU` : ''}</span></div>
+      ${t.fixed.map((c) => gradRow(c, { cls: ' planned', tag: 'already in your plan' })).join('')}
+      ${t.items.map((i) => gradRow(i.code, { tag: [i.why, i.alts.length ? `or ${i.alts.join(', ')}` : ''].filter(Boolean).join(' · ') })).join('')}
+      ${t.open.map((x) => `<div class="grad-row open"><span>${esc(x.label)}</span><span class="sem-cr">${x.su}</span></div>`).join('')}
+      ${t.items.length + t.open.length + t.fixed.length ? '' : '<p class="req-missing">Nothing can go here: what is left waits for a prerequisite or its season.</p>'}</div>`).join('');
+  const notes = [
+    fit.left.length ? `Could not be placed: ${fit.left.join(', ')}. Ask your advisor.` : '',
+    fit.rare.length ? `Not given in the last two years: ${fit.rare.map((c) => `${c} (${termLabel(lastRun(c))})`).join(', ')}.` : '',
+    fit.unmet.length ? `Choose your electives so that they also cover: ${fit.unmet.join('; ')}.` : '',
+    fit.others.length ? `Electives of ${fit.others.map((p) => `${p.name.replace(/\s*\(.*$/, '')} (${Math.round(p.left)} SU)`).join(', ')} are not laid out.` : '',
+  ].filter(Boolean).map((n) => `<p class="cat-sub">${esc(n)}</p>`).join('');
+  const adds = fit.terms.some((t) => t.items.length || t.open.length);
+  return `<p class="grad-lead">${last && adds ? `Estimated last term: <b>${esc(termLabel(last))}</b>.` : 'Nothing left to place: your plan already covers your requirements.'} ${some ? `Counts everything in your plan before ${esc(termLabel(o.start))} as taken.` : 'Your plan is empty, so this starts from semester 1. <button type="button" class="link-btn" id="plan-import">Import your transcript</button> to start from where you are.'}</p>
+    <div class="plan-grid">${cards}</div>${notes}
+    <p class="cat-sub"><b>This is an estimate, not an official plan.</b> ${o.data ? '' : `We found no published course plan for ${esc(program.name.replace(/\s*\(.*$/, ''))}, so the order follows course levels. `}It uses the real schedule for published terms and the last three years for later ones, and it doesn't check class times. For required courses the season guess held 93% of the time over the last three years. Check each term's schedule and talk to your advisor.</p>
+    ${adds ? '<div class="grad-foot"><button type="button" class="btn primary" data-grad="apply">Add these to my plan</button></div>' : ''}`;
+}
+
+/** Puts the fitted terms into the plan. Courses it added earlier and that have no grade yet are replaced; the student's own stay. */
+function applyGrad() {
+  const plan = planState(), before = JSON.stringify(plan.terms), o = gradOptions();
+  const fit = gradPlan(currentProgram(), o);
+  plan.terms.forEach((t) => { if (t.id >= o.start) { t.courses = t.courses.filter((c) => !c.auto || c.grade); delete t.open; } });
+  fit.terms.forEach((t) => {
+    let term = plan.terms.find((x) => x.id === t.id);
+    if (!term) { term = { id: t.id, courses: [] }; plan.terms.push(term); }
+    t.items.forEach((i) => term.courses.push({ code: i.code, auto: true }));
+    if (t.open.length) term.open = t.open.map((x) => ({ label: x.label, kind: x.kind }));
+  });
+  plan.terms = plan.terms.filter((t) => t.courses.length || (t.open || []).length || t.id < o.start);
+  plan.terms.sort((a, b) => a.id.localeCompare(b.id));
+  plan.grad.open = false;
+  save();
+  renderPlanner();
+  toast(`${fit.terms.length} terms added to your plan`, { action: 'Undo', timeout: 12000, onAction: () => { planState().terms = JSON.parse(before); planState().grad.open = true; save(); renderPlanner(); } });
+}
+
+/** An open place in a term ("Core elective"): where to look for a course that fills it. */
+function chooseOpen(kind) {
+  if (kind === 'hum') { App.catGroup = 'uni'; App.catSub = ''; } else { App.catGroup = 'programme'; App.catProgram = baseCode(planState().program); App.catSub = kind; }
+  setView('courses');
+  window.scrollTo(0, 0);
 }
 
 /* ------------------------------------------------------- transcript import */
@@ -6894,7 +7319,7 @@ function setView(view) {
   if (!$(`#view-${view}`)) view = 'timetable';
   store.view = view;
   save();
-  if (view === 'plan') ensureUnion().then(() => { if (store.view === 'plan') renderPlanner(); });
+  if (view === 'plan') Promise.all([ensureUnion(), loadTracks(), loadInfoAll()]).then(() => { if (store.view === 'plan') renderPlanner(); });
   $$('.view').forEach((v) => { v.hidden = v.id !== `view-${view}`; });
   document.body.classList.toggle('on-home', view === 'home');
   const id = sectionOf(view);
@@ -7681,8 +8106,22 @@ function bindEvents() {
       openRequirementsDialog(slot, Number(i));
       return;
     }
+    const grad = e.target.closest('[data-grad]');
+    if (grad) {
+      const o = planState().grad || (planState().grad = {}), what = grad.dataset.grad;
+      if (what === 'apply') { applyGrad(); return; }
+      if (what === 'open') o.open = !o.open; else o.view = what;
+      save(); renderPlanner();
+      const same = $(`#plan-body [data-grad="${what}"]`);
+      if (same) same.focus({ preventScroll: true });
+      return;
+    }
+    const choose = e.target.closest('[data-choose]');
+    if (choose) { chooseOpen(choose.dataset.choose); return; }
     const card = e.target.closest('[data-term]');
     const id = card && card.dataset.term;
+    const closeOpen = e.target.closest('[data-close-open]');
+    if (closeOpen && id) { planTerm(id).open.splice(Number(closeOpen.dataset.closeOpen), 1); save(); renderPlanner(); return; }
     const addButton = e.target.closest('[data-add]');
     if (addButton) { App.addingTo = addButton.dataset.add; renderPlanner(); return; }
     const pick = e.target.closest('[data-pick]');
@@ -7729,6 +8168,7 @@ function bindEvents() {
     }
   });
   $('#plan-body').addEventListener('change', (e) => {
+    if (e.target.dataset.gradSet) { (planState().grad || (planState().grad = {}))[e.target.dataset.gradSet] = e.target.value; save(); renderPlanner(); return; }
     if (e.target.id === 'plan-program') {
       planState().program = e.target.value || null;
       planState().entry = planState().terms[0] ? planState().terms[0].id : null;
