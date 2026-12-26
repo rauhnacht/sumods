@@ -3929,9 +3929,11 @@ function roomShown(room) {
   const b = buildingOf(room);
   if (ROOM_HIDDEN_BUILDINGS.has(b)) return false;
   if (ROOM_KEEP[b]) return ROOM_KEEP[b]().has(room);
+  const info = App.bookings && App.bookings.rooms ? App.bookings.rooms[room] : null;
+  // FASS: classrooms only (and G062, the auditorium classes are taught in), no psychology or computer labs, studios or gallery
+  if (b === 'FASS') return !info || /Classroom|Auditorium/.test(info.cat);
   // FENS is full of research labs: only the ones with a class this term are rooms a student looks for
-  const info = b === 'FENS' && App.bookings && App.bookings.rooms ? App.bookings.rooms[room] : null;
-  return !info || info.cat !== 'Laboratory' || roomIndex().has(room);
+  return b !== 'FENS' || !info || info.cat !== 'Laboratory' || roomIndex().has(room);
 }
 
 /** Room name → its classes from the schedule; a shared place ("ALT 202 / FMAN G013") counts for both rooms. */

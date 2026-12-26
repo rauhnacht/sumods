@@ -717,6 +717,8 @@ async function plansTest() {
     const out = roomList().filter((r) => r.startsWith('FENS ')); App.bookings = keep; return { has: ['FENS 2068', 'FENS X1', 'FENS 1033'].map((r) => out.includes(r)), taught: roomIndex().has('FENS 1033') };
   });
   check('Rooms leaves out FENS labs without a class this term, and keeps the classrooms', !fens.has[0] && fens.has[1] && fens.has[2] === fens.taught, JSON.stringify(fens));
+  const fass = await p.evaluate(() => roomList().filter((r) => r.startsWith('FASS ')));
+  check('and keeps only the classrooms in FASS', fass.includes('FASS 1101') && fass.includes('FASS G062') && !['FASS G030', 'FASS 1077', 'FASS G047', 'FASS 1014', 'FASS G040', 'FASS G028'].some((r) => fass.includes(r)), fass.join());
   if (bkRoom) {
     await p.evaluate((r) => { App.room = r; App.roomWeek = null; setView('rooms'); }, bkRoom); await p.waitForTimeout(300);
     check('a room lists its week picker and the grid renders', await p.locator('[data-room-week]').count() >= 1 && await p.locator('#room-grid .tt').count() === 1, bkRoom);

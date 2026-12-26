@@ -190,10 +190,12 @@ async function rooms() {
       const got = new Set(r.rooms.map((x) => x.room)); asked += 1; free += got.size;
       got.forEach((x) => { if (busy(x, mins(a), mins(b))) bad.push(`${date} ${a}: ${x} is in use`); });
       r.rooms.filter((x) => /^\d/.test(x.free_until)).forEach((x) => { if (busy(x.room, mins(a), mins(x.free_until)) || !busy(x.room, mins(x.free_until), mins(x.free_until) + 1)) bad.push(`${date} ${x.room} free until ${x.free_until}`); });
-      if (r.free_rooms <= 60) Object.keys(bk.rooms).filter((x) => /^(FASS|FMAN) /.test(x) && !got.has(x) && !busy(x, mins(a), mins(b))).forEach((x) => bad.push(`${date} ${a}: ${x} is free but not listed`));
+      if (r.free_rooms <= 60) Object.keys(bk.rooms).filter((x) => /^(FASS|FMAN) /.test(x) && !(/^FASS/.test(x) && ['Laboratory', 'Studio Room', ''].includes(bk.rooms[x].cat)) && !got.has(x) && !busy(x, mins(a), mins(b))).forEach((x) => bad.push(`${date} ${a}: ${x} is free but not listed`));
     }
   }
   check(`rooms: ${asked} questions, ${free} free rooms named`, bad.length === 0 && free > 100, bad.slice(0, 5));
+  const fassRooms = (await call('find_free_rooms', { building: 'FASS', from: '06:00', to: '06:30' })).rooms.map((r) => r.room);
+  check('free rooms: only the classrooms in FASS', fassRooms.includes('FASS 1101') && !fassRooms.includes('FASS G030') && !fassRooms.includes('FASS 1077'), fassRooms);
   const text = JSON.stringify(await Promise.all(Object.keys(day).map((date) => call('find_free_rooms', { date, from: '09:00', to: '10:00' }))));
   check('rooms: never who booked a room, or what for', Object.values(bk.events).every((e) => (!e.by || !text.includes(e.by)) && (!e.title || e.title.length < 8 || bk.rooms[e.title] || !text.includes(e.title))));
 }

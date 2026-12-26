@@ -576,6 +576,7 @@ function toolRooms($a) {
     foreach ($rooms as $r => $info) {
         $cut = strrpos($r, ' '); $building = $cut ? substr($r, 0, $cut) : $r;
         if (in_array($building, ['KCC', 'OUT', 'SC', 'SUNUM', 'COA'], true) || !$cut || ($building === 'UC' && $r !== 'UC G030') || ($building === 'SUSAM' && !isset($taught[$r]))) continue;
+        if ($building === 'FASS' && isset($info['cat']) && !preg_match('/Classroom|Auditorium/', $info['cat'])) continue;
         if ($building === 'FENS' && ($info['cat'] ?? '') === 'Laboratory' && !isset($taught[$r])) continue;
         if ($want !== '' && strtoupper($building) !== $want) continue;
         if ($min && ($info['cap'] ?? 0) < $min) continue;
