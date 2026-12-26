@@ -276,12 +276,43 @@ TEXT_PAGES = [      # slug = content/<slug>.md; change the date with the text
 ]
 
 
+# The close button and Esc go back to where the reader was in the app, also after hopping between these pages;
+# someone who came from elsewhere (a search, an app directory) goes to the home page.
+CLOSE = """  <a class="btn page-close" id="page-close" href="../" aria-label="Close" title="Close (Esc)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"></path></svg></a>
+  <style>
+    .page-close { position: fixed; z-index: 5; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+    @media (max-width: 860px) { .page .crumb, .page h1 { padding-right: 52px; } }
+  </style>
+  <script>
+    (function () {
+      var here = location.origin + '/', from = document.referrer, text = /^\\/(privacy|terms)\\//;
+      var state = history.state, back = 0;
+      try {
+        if (state && 'back' in state) back = state.back;
+        else {
+          if (from.indexOf(here) === 0 && history.length > 1) back = text.test(from.slice(here.length - 1)) ? Number(sessionStorage.textBack || 0) && Number(sessionStorage.textBack) + 1 : 1;
+          history.replaceState({ back: back }, '');
+        }
+        var keep = function () { sessionStorage.textBack = back; };
+        keep(); addEventListener('pageshow', keep);
+      } catch (e) { /* storage blocked: the link still goes home */ }
+      var close = document.getElementById('page-close');
+      close.addEventListener('click', function (ev) { if (back && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) { ev.preventDefault(); history.go(-back); } });
+      addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !ev.defaultPrevented) close.click(); });
+    })();
+  </script>
+"""
+
+
 def text_page(slug: str, title: str, updated: str, description: str, base: str) -> str:
     html, _ = build_guides.to_html((ROOT / "content" / f"{slug}.md").read_text(encoding="utf-8"))
+    # links between these pages stay in the same tab, so closing one still leads back to the app
+    html = re.sub(r'href="https://sumods\.com/((?:privacy|terms)/)" rel="noopener" target="_blank"', r'href="../\1"', html)
     body = f"""  <p class="crumb"><a href="../">SUMods</a> → {title}</p>
   <h1>{title}</h1>
   <p class="meta">Updated {updated}</p>
-  <article class="guide-body">{html}</article>"""
+  <article class="guide-body">{html}</article>
+{CLOSE}"""
     return guide_shell(title, description, f"{base}/{slug}/", "../", body)
 
 

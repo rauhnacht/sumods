@@ -8566,9 +8566,33 @@ function festive() {
   return md >= '12-15' || md <= '01-10';
 }
 
+/** Coming back to the app from the privacy or terms page (or any other page) lands where you left it. Browsers do this
+ * themselves only when they kept the page in memory; otherwise the views fill in after they have tried to scroll. */
+function keepPlace() {
+  const KEY = 'sumods.place';
+  try {
+    window.addEventListener('pagehide', () => { try { sessionStorage.setItem(KEY, JSON.stringify({ view: store.view, y: Math.round(window.scrollY) })); } catch { /* private mode */ } });
+    const nav = performance.getEntriesByType('navigation')[0];
+    const place = nav && nav.type === 'back_forward' ? JSON.parse(sessionStorage.getItem(KEY)) : null;
+    if (!place || !place.y) return;
+    const events = ['wheel', 'touchstart', 'keydown', 'mousedown'], until = Date.now() + 4000;
+    let on = true;
+    const stop = () => { on = false; events.forEach((e) => window.removeEventListener(e, stop)); };
+    events.forEach((e) => window.addEventListener(e, stop, { passive: true }));      // the reader's own scrolling wins
+    const step = () => {
+      if (!on) return;
+      if (App.idx && store.view !== place.view) { stop(); return; }
+      if (App.idx && Math.abs(window.scrollY - place.y) > 1) window.scrollTo(0, place.y);
+      if (Date.now() < until) setTimeout(step, 80); else stop();
+    };
+    step();
+  } catch { /* no storage: the top of the page is fine */ }
+}
+
 async function boot() {
   document.documentElement.classList.toggle('festive', festive());
   loadStore();
+  keepPlace();
   applyTheme();
   bindEvents();
   startAlertLoop();
