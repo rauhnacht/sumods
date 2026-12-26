@@ -446,14 +446,15 @@ async function startSeatsPolling(code, course) {
   App.seatsPollTimer = setInterval(tick, (App.seatsPollSeconds || 10) * 1000);
 }
 
-/** Finals for one course+section, from scraper/exams.py. */
+/** The final of one section (CRN), from scraper/exams.py. The published list names sections, not CRNs. Another section's final is
+ * never passed off as this one's: sections can sit on different days, and one that isn't on the list has no final there. */
 function examFor(sec) {
   if (!App.exams) return null;
   const list = App.exams.byCrn.get(sec.crn);
   if (list) return list;
   const byCode = App.exams.byCode.get(sec.course.code) || [];
-  return byCode.find((x) => !x.section || x.section.toUpperCase() === sec.group.toUpperCase())
-    || (byCode.length === 1 ? byCode[0] : null);
+  return byCode.find((x) => x.section && x.section.toUpperCase() === sec.group.toUpperCase())
+    || byCode.find((x) => !x.section || x.section === '0') || null;      // no section given: the whole course sits it
 }
 
 function indexExams(raw) {
@@ -682,7 +683,7 @@ function dedupeBySig(sections, preferredCrn) {
     if (!groups.has(s.sig)) groups.set(s.sig, []);
     groups.get(s.sig).push(s);
   }
-  return [...groups.values()].map((g) => g.find((s) => s.crn === preferredCrn) || g[0]);
+  return [...groups.values()].map((g) => g.find((s) => s.crn === preferredCrn) || g.find((s) => !isFull(s)) || g[0]);
 }
 
 /** Every valid section combination for one course (deduplicated by meeting pattern). */
@@ -690,9 +691,10 @@ function courseCombos(course, opts = {}) {
   const current = opts.current || {};
   const limit = opts.limit || 3000;
   const lectureComp = course.lecture;
+  const usable = (list) => (opts.avoid ? list.filter((s) => !opts.avoid.has(s.crn)) : list);
   let lectures = [null];
   if (lectureComp) {
-    lectures = dedupeBySig(lectureComp.sections, current['']);
+    lectures = dedupeBySig(usable(lectureComp.sections), current['']);
     if (opts.keepLecture && current[''] && lectureComp.sections.some((s) => s.crn === current[''])) {
       lectures = [lectureComp.sections.find((s) => s.crn === current[''])];
     }
@@ -700,7 +702,7 @@ function courseCombos(course, opts = {}) {
   const others = course.components.filter((c) => c.type !== '');
   const combos = [];
   for (const lec of lectures) {
-    const lists = others.map((comp) => dedupeBySig(compatibleSections(course, comp, lec), current[comp.type]));
+    const lists = others.map((comp) => dedupeBySig(usable(compatibleSections(course, comp, lec)), current[comp.type]));
     const walk = (i, picked) => {
       if (combos.length >= limit) return;
       if (i === lists.length) {
@@ -1336,6 +1338,8 @@ function renderFinalsCard(host) {
   });
   if (!rows.length && !missing.length) { host.innerHTML = ''; return; }
   const today = istanbulToday();
+  // your section isn't on the list but others of the course are: say which, so it doesn't read as "no final"
+  const listedFor = (code) => { const l = (App.exams.byCode.get(code) || []).map((x) => x.section).filter(Boolean); return l.length ? `only section${l.length === 1 ? '' : 's'} ${l.join(', ')} listed` : ''; };
   const time = (x) => (x.start !== null && x.start !== undefined
     ? `${hhmm(x.start)}${x.end !== null && x.end !== undefined ? `–${hhmm(x.end)}` : ''}` : '');
   host.innerHTML = `
@@ -1351,14 +1355,14 @@ function renderFinalsCard(host) {
       ${missing.map((code) => `<tr class="past-none">
         <td><span class="day-badge none">not listed</span></td>
         <td class="reg-code c${(entry(code) || {}).color || 0}">${esc(code)}</td>
-        <td></td><td></td>
+        <td colspan="2">${esc(listedFor(code))}</td>
       </tr>`).join('')}
     </table>
     ${!clashes.size ? '' : [...clashes].some((i) => rows[i].exam.start === null || rows[i].exam.start === undefined)
       ? '<p class="course-note clash">Two or more finals fall on the same day and their times aren\'t out yet — check again once they are.</p>'
       : '<p class="course-note clash">Two finals overlap — talk to Student Resources.</p>'}
     ${rows.some((r) => !r.exam.place) ? '<p class="cat-sub">Classrooms marked TBA aren\'t on the published schedule yet; they fill in here once the university adds them.</p>' : ''}
-    ${missing.length ? '<p class="cat-sub">“Not listed” courses have no central final on the schedule (a project, take-home or in-class exam instead) — check with the instructor.</p>' : ''}
+    ${missing.length ? '<p class="cat-sub">“Not listed” means your section has no central final on the schedule. It may have a project, take-home or in-class exam instead — check with the instructor.</p>' : ''}
     ${App.exams.updated ? `<p class="cat-sub">Final exam schedule as of ${esc(shortDate(App.exams.updated.slice(0, 10)))}.</p>` : ''}`;
 }
 
@@ -1398,6 +1402,7 @@ function renderRegDays() {
   host.innerHTML = `
     <div class="reg-head">
       <h3 class="side-head">Registration days</h3>
+      ${rows.length && !readonlyMode() ? '<button type="button" class="btn small" id="reg-backups">CRNs and backups</button>' : ''}
       <label class="reg-pick">Programme
         <select class="select" id="reg-program">${options(first, [second])}</select></label>
       ${first && first !== 'Undeclared' ? `<label class="reg-pick">Double major
@@ -2065,7 +2070,7 @@ function courseDetailHTML(course, { heading = false } = {}) {
 
   const exams = (App.exams && App.exams.byCode.get(course.code)) || [];
   const examHTML = exams.length ? `<p class="detail-extra"><b>Final</b> ${exams.map((x) =>
-    `${x.section ? `${esc(x.section)}: ` : ''}${esc(fmtDate(x.date))}${x.start !== null && x.start !== undefined ? ` ${esc(hhmm(x.start))}` : ''}${x.place ? `, ${esc(x.place)}` : ''}`).join(' · ')}</p>` : '';
+    `${x.section && x.section !== '0' ? `${esc(x.section)}: ` : ''}${esc(fmtDate(x.date))}${x.start !== null && x.start !== undefined ? ` ${esc(hhmm(x.start))}` : ''}${x.place ? `, ${esc(x.place)}` : ''}`).join(' · ')}</p>` : '';
 
   const lectureish = course.lecture || course.components[0];
   const links = [`<a class="btn" href="${esc(catalogURL(course))}" target="_blank" rel="noopener">Course catalog</a>`];
@@ -3954,7 +3959,7 @@ function roomList() {
 
 /* Room bookings (scraper/bookings.py → data/bookings.json): everything booked on a room through the
    university's room system for this week and next. Course sections are already in the schedule; the
-   rest — club events, office and review hours, extra exams — are "events", with who booked them. */
+   rest — club events, office and review hours, extra exams — are "events", without who booked them. */
 async function loadBookings() {
   if (App.bookings !== undefined) return App.bookings;
   if (window.SUMODS_DATA) return (App.bookings = window.SUMODS_DATA.bookings || null);
@@ -3983,7 +3988,7 @@ function roomEvents(room, monday) {
       const date = addDaysISO(monday, i);
       if (date < b.from || date > b.to || !b.days.includes(i)) continue;
       const info = bk.events[b.id] || {};
-      out.push({ ...b, date, day: i, title: info.title || 'Booked', by: info.by || '' });
+      out.push({ ...b, date, day: i, title: info.title || 'Booked' });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
@@ -4021,7 +4026,7 @@ function renderRooms() {
   if (!weeks.includes(App.roomWeek)) App.roomWeek = weeks[0] || null;
   const events = App.roomWeek ? roomEvents(App.room, App.roomWeek) : [];
   events.forEach((ev, i) => blocks.push({ id: `rb:${i}`, kind: 'room', day: ev.day, start: ev.start, end: ev.end,
-    color: 7, code: ev.title, group: '', where: ev.by, cls: 'booking' }));
+    color: 7, code: ev.title, group: '', where: '', cls: 'booking' }));
   const info = App.bookings && App.bookings.rooms ? App.bookings.rooms[App.room] : null;
   const facts = info ? [info.desc, info.cap ? `${info.cap} seats` : ''].filter(Boolean).join(' · ') : '';
   const weekLabel = (w) => { const end = addDaysISO(w, 6); return `${dayLabel(w, false)} – ${dayLabel(end, false)}`; };
@@ -4031,10 +4036,132 @@ function renderRooms() {
     <div class="card grid-card" id="room-grid"></div>
     ${events.length ? `<div class="card room-bookings"><h4>Other bookings · ${esc(weekLabel(App.roomWeek))}</h4>
       <table><tbody>${events.map((ev) => `<tr><td class="nw"><b>${esc(dayLabel(ev.date))}</b></td><td class="nw">${esc(hhmm(ev.start))}–${esc(hhmm(ev.end))}</td>
-        <td>${esc(ev.title)}${ev.from !== ev.to ? ' <span class="gr-muted">· weekly</span>' : ''}</td><td class="gr-muted">${esc(ev.by)}</td></tr>`).join('')}</tbody></table>
+        <td>${esc(ev.title)}${ev.from !== ev.to ? ' <span class="gr-muted">· weekly</span>' : ''}</td></tr>`).join('')}</tbody></table>
       <p class="gr-muted small-note">From the university's room booking system, updated ${esc(dayLabel(App.bookings.updated.slice(0, 10)))}. Some Turkish letters come through as “·” there.</p></div>`
       : App.bookings ? '<p class="gr-muted small-note">No other bookings on this room that week.</p>' : ''}`;
   renderGrid($('#room-grid'), blocks, { orientation: orientation(), nowLine: App.roomWeek === weeks[0] });
+}
+
+/* ------------------------------------------------------------------ plan B */
+
+/** Sections the student moved off because they were full (tt().tried): not offered again unless they ask. */
+function triedCrns() {
+  const mine = new Set(selectedSections({ includeHidden: true }).map((s) => s.crn));
+  return (tt().tried || []).filter((crn) => !mine.has(crn)).map((crn) => App.idx.byCrn.get(crn)).filter(Boolean);
+}
+
+const isFull = (sec) => { const s = seatInfo(sec.crn); return !!s && s.remaining <= 0; };
+
+/**
+ * What to enter instead of `sec` when it's full, best first: [{ sels: { code: sel }, changed: [sections], full, same, newDays }].
+ * Other sections of the same course come first, with the lecture or recitation that has to change along with them. Only when none of
+ * them has a seat do the other courses move too.
+ */
+function backupsFor(sec) {
+  const { course, component } = sec, code = course.code, current = entry(code).sel;
+  const avoid = new Set([sec.crn, ...triedCrns().map((s) => s.crn)]);
+  const busy = isWaivedClash(code) ? [] : finderBusy(new Set([code]));
+  const rest = course.components.filter((c) => c !== component).sort((a, b) => (b.type === '') - (a.type === ''));
+  const days = new Set([...finderBusy(new Set([code])), ...Object.values(current).flatMap((crn) => (App.idx.byCrn.get(crn) || { meetings: [] }).meetings)].map((m) => m.day));
+
+  // the course's other components around `s`: what's picked now if it can stay, else the first that fits
+  const complete = (s, seatsOnly) => {
+    const walk = (i, picked) => {
+      if (i === rest.length) return picked;
+      const comp = rest[i], lecture = picked.find((x) => x.component.type === '');
+      const list = comp.type === '' ? comp.sections.filter((l) => compatible(course, l, s)) : compatibleSections(course, comp, lecture);
+      const sorted = list.filter((x) => !avoid.has(x.crn) && !(seatsOnly && x.crn !== current[comp.type] && isFull(x)))
+        .sort((a, b) => (b.crn === current[comp.type]) - (a.crn === current[comp.type]) || isFull(a) - isFull(b));
+      for (const x of sorted) {
+        // a clash that's already in the timetable isn't the backup's fault
+        if ((x.crn !== current[comp.type] && overlapsAny(x.meetings, busy)) || picked.some((p) => overlapsAny(x.meetings, p.meetings))) continue;
+        const done = walk(i + 1, picked.concat(x));
+        if (done) return done;
+      }
+      return null;
+    };
+    return walk(0, [s]);
+  };
+  const option = (sels, changed) => ({ sels, changed, full: changed.some(isFull), same: changed.length === 1 && changed[0].sig === sec.sig,
+    newDays: [...new Set(changed.flatMap((s) => s.meetings.map((m) => m.day)))].filter((d) => !days.has(d)).sort() });
+
+  const lecture = component.type === '' ? null : App.idx.byCrn.get(current['']);
+  const pool = component.type === '' || !lecture ? component.sections
+    : [...new Set([...compatibleSections(course, component, lecture), ...component.sections])];
+  const list = pool.filter((s) => !avoid.has(s.crn) && !overlapsAny(s.meetings, busy)).map((s) => {
+    const picked = complete(s, true) || complete(s, false);
+    if (!picked) return null;
+    const sel = Object.fromEntries(picked.map((x) => [x.component.type, x.crn]));
+    return option({ [code]: sel }, picked.filter((x) => x.crn !== current[x.component.type]));
+  }).filter(Boolean);
+  const start = (s) => (s.meetings[0] ? s.meetings[0].day * 1440 + s.meetings[0].start : 0);
+  const left = (b) => (seatInfo(b.changed[0].crn) || { remaining: 0 }).remaining;
+  list.sort((a, b) => a.full - b.full || a.changed.length - b.changed.length || b.same - a.same || a.newDays.length - b.newDays.length
+    || Math.abs(start(a.changed[0]) - start(sec)) - Math.abs(start(b.changed[0]) - start(sec)) || left(b) - left(a));
+  if (list.some((b) => !b.full) || isWaivedClash(code)) return list;
+
+  const fit = fitCourse(code, { seatsOnly: true, avoid });
+  if (!fit) return list;
+  const sels = { [code]: fit.sel };
+  (fit.moved || []).forEach((c) => { sels[c] = fit.picks[c]; });
+  const changed = Object.entries(sels).flatMap(([c, sel]) => Object.entries(sel).filter(([type, crn]) => crn !== tt().courses[c].sel[type]).map(([, crn]) => App.idx.byCrn.get(crn)));
+  return [option(sels, changed), ...list];
+}
+
+const whenText = (sec) => (sec.meetings.length ? sec.meetings.map((m) => `${DAYS[m.day]} ${clock(m.start)}–${clock(m.end)}`).join(', ') : 'time not announced');
+
+/** The section `s` takes the place of, in the timetable as it is now. */
+const replacedBy = (s) => App.idx.byCrn.get((entry(s.course.code) || { sel: {} }).sel[s.component.type]);
+
+function planBHTML(r, open) {
+  const list = App.planB.get(r.crn), same = r.sec.component.sections.length;
+  if (!list.length) return `<p class="crn-b none">No backup: ${same === 1 ? 'it\'s the only section' : 'no other section fits your week'}.</p>`;
+  const best = list[0], mine = (s) => s.course === r.sec.course;
+  const name = (s) => (mine(s) ? `${typeTag(s.component.label) || 'LEC'} ${s.group}` : `${s.component.code} ${s.group}`);
+  const when = best.same ? 'same time' : best.changed.length === 1 ? whenText(best.changed[0]) : '';
+  const lead = best.full ? 'the sections that fit are full too'
+    : `<b>${best.changed.map((s) => esc(s.crn)).join(' + ')}</b> ${esc(best.changed.map(name).join(' + '))}${when ? `, ${esc(when)}` : ''}`;
+  const why = (b) => [b.same ? 'Same time' : '', b.newDays.length ? `Adds ${b.newDays.map((d) => DAYS_FULL[d]).join(' and ')} to your week` : '',
+    b.changed.length > 1 ? `Replaces ${b.changed.map((s) => (replacedBy(s) || {}).crn).filter(Boolean).join(' and ')}: drop any you already have` : ''].filter(Boolean).join('. ');
+  return `<details class="crn-b" data-b="${esc(r.crn)}"${open || isFull(r.sec) ? ' open' : ''}>
+    <summary>${isFull(r.sec) && !best.full ? 'It\'s full. Enter' : 'If full:'} ${lead}${list.length > 1 ? ` <span class="n">+${list.length - 1} more</span>` : ''}</summary>
+    <ul>${list.slice(0, 5).map((b, i) => `<li><div>${b.changed.map((s) => `<button type="button" class="crn-alt" data-crn="${esc(s.crn)}"><b>${esc(s.crn)}</b> ${esc(s.component.code)} ${esc(s.group)} · ${esc(whenText(s))} <span class="nw">${seatBadge(s.crn)}<span class="crn-copy">copy</span></span></button>`).join('')}
+      ${why(b) ? `<small>${esc(why(b))}.</small>` : ''}</div><button type="button" class="btn small" data-b-use="${i}">Switch to it</button></li>`).join('')}</ul>
+    ${list.length > 5 ? `<small>${list.length - 5} more in the course's section picker.</small>` : ''}</details>`;
+}
+
+/** The section was full: put backup number `i` in the timetable. */
+function useBackup(crn, i) {
+  const b = (App.planB.get(crn) || [])[i], from = App.idx.byCrn.get(crn);
+  if (!b) return;
+  pushUndo(`switch ${from.component.code} ${from.group}`);
+  Object.entries(b.sels).forEach(([code, sel]) => { entry(code).sel = { ...sel }; });
+  tt().tried = [...new Set([...(tt().tried || []), crn])];
+  save();
+  render();
+  App.crnNote = { from, now: b.changed };
+  renderCrns();
+  $('#crn-body').scrollTop = 0;
+}
+
+/** The CRN list as text, for a phone's notes app: each section with its first backups. */
+const planBText = () => crnRows().map((r) => {
+  const open = (App.planB.get(r.crn) || []).filter((b) => !b.full).slice(0, 2).map((b) => b.changed.map((s) => `${s.crn} (${s.component.code} ${s.group})`).join(' + '));
+  return `${r.label}: ${r.crn}${App.planB.has(r.crn) ? `\n   if full: ${open.join(', or ') || 'no backup, enter it first'}` : ''}`;
+}).join('\n');
+
+/** While the list is open, keeps the seats of what's on it fresh, if the live service answers. */
+async function watchCrnSeats() {
+  clearTimeout(App.crnTimer);
+  const isOpen = () => $('#dlg-crn').open;
+  if (!LIVE_SEATS || !isOpen() || registrationOver()) return;
+  const crns = [...new Set(crnRows().flatMap((r) => [r.crn, ...(App.planB.get(r.crn) || []).slice(0, 2).flatMap((b) => b.changed.map((s) => s.crn))]))].slice(0, 36);
+  const state = () => crns.map((c) => (seatInfo(c) || {}).remaining).join();
+  const before = state();
+  for (let i = 0; i < crns.length; i += 12) if (!await refreshSeats(crns.slice(i, i + 12))) return;
+  if (!isOpen()) return;
+  if (state() !== before && !$('#crn-paste').value) renderCrns();
+  App.crnTimer = setTimeout(watchCrnSeats, Math.max(10, App.seatsPollSeconds || 10) * 1000);
 }
 
 /* --------------------------------------------------------------- CRN dialog */
@@ -4049,22 +4176,32 @@ function crnRows() {
     for (const comp of course.components) {
       const sec = App.idx.byCrn.get(e.sel[comp.type]);
       const last = sec && comp === (course.lecture || course.components[0]) ? lastFill(code) : null;
-      if (sec) rows.push({ crn: sec.crn, label: `${comp.code} ${sec.group}`, fill: last && last.early ? `${last.text} in ${termLabel(last.term)}` : '', day: needsApproval(code) ? 'approval' : reg && reg.day });
+      if (sec) rows.push({ sec, crn: sec.crn, label: `${comp.code} ${sec.group}`, fill: last && last.early ? `${last.text} in ${termLabel(last.term)}` : '', day: needsApproval(code) ? 'approval' : reg && reg.day });
     }
   }
   return rows;
 }
 
 function openCrnDialog() {
+  App.crnNote = null;
   renderCrns();
   $('#dlg-crn').showModal();
+  watchCrnSeats();
   loadExtras().then(() => { if ($('#dlg-crn').open && !$('#crn-paste').value) renderCrns(); });      // for the "filled early" tags
 }
 
 function renderCrns() {
   const rows = crnRows();
+  const open = new Set($$('#crn-body [data-b][open]').map((d) => d.dataset.b));
+  const withB = rows.length > 0 && !registrationOver() && !readonlyMode();
+  App.planB = new Map(withB ? rows.filter((r) => r.day !== 'approval').map((r) => [r.crn, backupsFor(r.sec)]) : []);
+  const first = rows.filter((r) => App.planB.has(r.crn) && !App.planB.get(r.crn).some((b) => !b.full));
+  const tried = withB ? triedCrns() : [];
   $('#crn-body').innerHTML = `
-    <p>Tap a CRN to copy it — BannerWeb's add/drop worksheet takes them one box at a time.</p>
+    <p>Tap a CRN to copy it — BannerWeb's add/drop worksheet takes them one box at a time.${withB ? ' Under each is what to enter if it\'s full.' : ''}</p>
+    ${App.crnNote ? `<div class="crn-note" role="status">${esc(`${App.crnNote.from.component.code} ${App.crnNote.from.group}`)} is out of your timetable. Enter now: <button type="button" class="linkish" id="crn-undo">Undo</button>
+      ${App.crnNote.now.map((s) => `<button type="button" class="crn-alt" data-crn="${esc(s.crn)}"><b>${esc(s.crn)}</b> ${esc(s.component.code)} ${esc(s.group)}<span class="crn-copy">copy</span></button>`).join('')}</div>` : ''}
+    ${first.length ? `<p class="crn-first"><b>Enter first:</b> ${first.map((r) => esc(r.label)).join(', ')}. ${first.length === 1 ? 'It has' : 'They have'} no backup with seats.</p>` : ''}
     <div class="crn-list">${(() => {
       if (!rows.length) return '<p class="empty-note">No courses in this timetable yet.</p>';
       const grouped = App.regdays && myPrograms().length;
@@ -4075,10 +4212,12 @@ function renderCrns() {
         const heading = !grouped ? '' : `<h3 class="side-head">${day === 'approval' ? 'Special approval — request, don\'t register' : day ? `Day ${day}` : 'Not on the registration list'}</h3>`;
         return heading + list.map((r) => `<button class="crn-row" type="button" data-crn="${esc(r.crn)}">
           <span class="crn-num">${esc(r.crn)}</span><span class="crn-for">${esc(r.label)}${r.fill ? `<small class="crn-early">${esc(r.fill)}</small>` : ''}</span>${seatBadge(r.crn)}<span class="crn-copy">copy</span>
-        </button>`).join('');
+        </button>${App.planB.has(r.crn) ? planBHTML(r, open.has(r.crn)) : ''}`).join('');
       }).join('');
     })()}</div>
-    ${rows.length ? '<button class="btn" id="crn-copy-all" type="button">Copy the whole list</button>' : ''}
+    ${tried.length ? `<p class="cat-sub">Not offered as a backup, because you moved off ${tried.length === 1 ? 'it' : 'them'}: ${tried.map((s) => `${esc(s.component.code)} ${esc(s.group)}`).join(', ')}. <button type="button" class="linkish" id="crn-retry">Offer ${tried.length === 1 ? 'it' : 'them'} again</button></p>` : ''}
+    ${rows.length ? `<div class="crn-tools"><button class="btn" id="crn-copy-all" type="button">Copy the whole list</button>${withB ? '<button class="btn" id="crn-copy-b" type="button">Copy with backups</button>' : ''}</div>` : ''}
+    ${withB && seatsStamp() ? `<p class="cat-sub">Seats ${esc(seatsStamp().replace(/^seats /, ''))}. BannerWeb has the last word.</p>` : ''}
     <p style="margin-top:16px">Or paste CRNs from a friend to load their timetable:</p>
     <textarea class="paste" id="crn-paste" placeholder="10190 10195 10842"></textarea>
     <div class="dlg-foot" style="padding-left:0;padding-right:0">
@@ -5667,22 +5806,22 @@ const overlapsAny = (meetings, busy) => meetings.some((m) => busy.some((o) => o.
  * an arrangement where everything fits. Returns null, {how:'asis', sel} or
  * {how:'moved', sel, picks, moved}.
  */
-function fitCourse(code, { move = true, seatsOnly = false } = {}) {
+function fitCourse(code, { move = true, seatsOnly = false, avoid = null } = {}) {
   const course = App.idx.byCode.get(code);
   if (!course) return null;
-  let cand = courseCombos(course, { limit: 400 });
+  let cand = courseCombos(course, { limit: 400, avoid, current: (entry(code) || {}).sel });
   if (seatsOnly) cand = cand.filter((cb) => !cb.full);
   if (!cand.length) return null;
-  const busy = finderBusy();
+  const busy = finderBusy(new Set([code]));            // plan B asks about a course that's already in
   const direct = cand.find((cb) => !overlapsAny(cb.meetings, busy));
   if (direct) return { how: 'asis', sel: direct.sel };
   if (!move) return null;
 
-  const mine = tt().order.filter((c) => !tt().courses[c].hidden && App.idx.byCode.has(c) && !isWaivedClash(c));
-  const fixed = finderBusy(new Set(mine));             // custom events + waived courses stay put
+  const mine = tt().order.filter((c) => c !== code && !tt().courses[c].hidden && App.idx.byCode.has(c) && !isWaivedClash(c));
+  const fixed = finderBusy(new Set([...mine, code]));             // custom events + waived courses stay put
   const sets = mine.map((c) => {
     const current = tt().courses[c].sel;
-    let combos = courseCombos(App.idx.byCode.get(c), { current, limit: 200 });
+    let combos = courseCombos(App.idx.byCode.get(c), { current, limit: 200, avoid });
     if (seatsOnly) combos = combos.filter((cb) => !cb.full || Object.keys(cb.sel).every((k) => cb.sel[k] === current[k]));
     return combos.map((cb) => ({ ...cb, code: c, changes: Object.keys(cb.sel).filter((k) => cb.sel[k] !== current[k]).length }))
       .sort((a, b) => a.changes - b.changes);
@@ -7194,28 +7333,28 @@ function renderExams() {
       <p class="empty-note">The final exam schedule for ${esc(App.idx.name)} isn't out yet. It shows up here as soon as the registrar publishes it.</p>`;
     return;
   }
-  const mineCodes = new Set(tt().order.filter((c) => !tt().courses[c].hidden));
   const minePlan = examPlan();
+  const mineExams = new Set(minePlan.rows.map((r) => r.exam));      // your sections' finals, not every section of your courses
   const clashKeys = new Set(minePlan.rows.filter((r, i) => minePlan.clashes.has(i)).map((r) => `${r.exam.code}|${r.exam.date}|${r.exam.start}`));
   const q = fold(st.q.trim());
   const today = istanbulToday();
   const rows = App.exams.list.filter((e) => e.date).map((e) => {
     const course = App.idx.byCode.get(e.code);
-    return { ...e, title: course ? course.title : '', mine: mineCodes.has(e.code) };
+    return { ...e, title: course ? course.title : '', mine: mineExams.has(e) };
   }).filter((e) => (!st.mine || e.mine) && (!q || fold(`${e.code} ${e.code.replace(' ', '')} ${e.title} ${e.instructor || ''} ${e.place || ''}`).includes(q)));
-  // one row per course and time: sections sitting together are listed once, rooms merged
+  // one row per course and time: sections sitting together are listed once, rooms merged; your own section keeps its own row and rooms
   const merged = new Map();
   rows.forEach((e) => {
-    const k = `${e.code}|${e.date}|${e.start}|${e.end}`;
+    const k = `${e.code}|${e.date}|${e.start}|${e.end}|${e.mine}`;
     const m = merged.get(k);
     if (!m) merged.set(k, { ...e, sections: [e.section], rooms: new Set(String(e.place || '').split(/,\s*/).filter(Boolean)), people: new Set([e.instructor].filter(Boolean)) });
     else { m.sections.push(e.section); String(e.place || '').split(/,\s*/).filter(Boolean).forEach((r) => m.rooms.add(r)); if (e.instructor) m.people.add(e.instructor); }
   });
   const byDay = new Map();
-  [...merged.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? 9999) - (b.start ?? 9999) || a.code.localeCompare(b.code))
+  [...merged.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? 9999) - (b.start ?? 9999) || a.code.localeCompare(b.code) || b.mine - a.mine)
     .forEach((e) => { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); });
   const allDays = [...new Set(App.exams.list.filter((e) => e.date).map((e) => e.date))].sort();
-  const mineDays = new Set(App.exams.list.filter((e) => e.date && mineCodes.has(e.code)).map((e) => e.date));
+  const mineDays = new Set([...mineExams].map((e) => e.date));
   const time = (e) => (e.start === null || e.start === undefined ? 'TBA' : `${hhmm(e.start)}${e.end ? `–${hhmm(e.end)}` : ''}`);
   const sectionText = (list) => { const l = [...new Set(list)].filter((x) => x && x !== '0'); return l.length ? ` · ${l.join(', ')}` : ''; };
   const updated = App.exams.updated ? new Date(App.exams.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
@@ -7224,19 +7363,19 @@ function renderExams() {
       <div><h2>Finals · ${esc(App.idx.name)}</h2><p class="cat-sub" style="margin:4px 0 0">${App.exams.list.length} exams over ${allDays.length} days${updated ? ` · schedule as of ${esc(updated)}` : ''} · check SUIS before the day</p></div>
       <div class="ex-tools">
         <div class="search-field">${icon('search')}<input id="ex-q" type="search" placeholder="Course, instructor or room" value="${esc(st.q)}" aria-label="Search finals"></div>
-        <label><input type="checkbox" id="ex-mine" ${st.mine ? 'checked' : ''}> Only my courses${mineCodes.size ? ` (${[...mineCodes].filter((c) => App.exams.byCode.has(c)).length})` : ''}</label>
+        <label><input type="checkbox" id="ex-mine" ${st.mine ? 'checked' : ''}> Only my finals${mineExams.size ? ` (${mineExams.size})` : ''}</label>
       </div>
     </div>
     <div class="ex-strip">${allDays.map((d) => `<button type="button" class="ex-chip${mineDays.has(d) ? ' mine' : ''}${d < today ? ' past' : ''}" data-ex-day="${d}">
       <span>${esc(dayLabel(d).split(' ')[0])}</span><b>${Number(d.slice(8))}</b><span>${esc(new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'short' }))}</span></button>`).join('')}</div>
     ${byDay.size ? [...byDay.entries()].map(([d, list]) => `<section class="ex-day" id="ex-${d}">
       <h3 class="ex-dayhead${d === today ? ' today' : ''}"><b>${esc(dayLabel(d))}</b><span class="gr-muted">${list.length} exam${list.length === 1 ? '' : 's'}${d === today ? ' · today' : ''}</span></h3>
-      <table class="ex-table"><colgroup><col class="c-time"><col class="c-code"><col class="c-title"><col class="c-room"></colgroup><tbody>${list.map((e) => `<tr class="${e.mine ? 'mine' : ''}${clashKeys.has(`${e.code}|${e.date}|${e.start}`) ? ' clash' : ''}">
+      <table class="ex-table"><colgroup><col class="c-time"><col class="c-code"><col class="c-title"><col class="c-room"></colgroup><tbody>${list.map((e) => `<tr class="${e.mine ? 'mine' : ''}${e.mine && clashKeys.has(`${e.code}|${e.date}|${e.start}`) ? ' clash' : ''}">
         <td class="ex-time">${esc(time(e))}</td>
         <td class="ex-code"><button type="button" data-ex-course="${esc(e.code)}">${esc(e.code)}</button>${sectionText(e.sections) ? `<span class="ex-secs gr-muted">${esc(sectionText(e.sections).replace(/^\s*·\s*/, ''))}</span>` : ''}</td>
         <td class="ex-title">${esc(e.title)}${e.people.size ? `<br><span class="gr-muted">${esc([...e.people].join(', '))}</span>` : ''}</td>
         <td class="ex-room">${e.rooms.size ? [...e.rooms].map((r) => `<span class="nw">${esc(r)}</span>`).join(', ') : 'TBA'}</td></tr>`).join('')}</tbody></table></section>`).join('')
-    : `<p class="empty-note">No final matches${st.mine ? ' among your courses' : ''}${st.q ? ` "${esc(st.q)}"` : ''}.</p>`}`;
+    : `<p class="empty-note">No final matches${st.mine ? ' among your sections' : ''}${st.q ? ` "${esc(st.q)}"` : ''}.</p>`}`;
 }
 
 /* ------------------------------------------------------------------ home page */
@@ -8038,6 +8177,11 @@ function bindEvents() {
       row.querySelector('.crn-copy').textContent = ok ? 'copied' : 'select it manually';
       return;
     }
+    const use = e.target.closest('[data-b-use]');
+    if (use) { useBackup(use.closest('[data-b]').dataset.b, Number(use.dataset.bUse)); return; }
+    if (e.target.id === 'crn-undo') { undo(); App.crnNote = null; renderCrns(); }
+    if (e.target.id === 'crn-retry') { delete tt().tried; save(); renderCrns(); }
+    if (e.target.id === 'crn-copy-b') toast(await copyText(planBText()) ? 'List copied, with backups' : 'Could not copy — select the list manually');
     if (e.target.id === 'crn-copy-all') {
       const text = crnRows().map((r) => `${r.label}: ${r.crn}`).join('\n');
       toast(await copyText(text) ? 'CRN list copied' : 'Could not copy — select the list manually');
@@ -8203,6 +8347,7 @@ function bindEvents() {
     applyRegPrograms($('#reg-program').value, $('#reg-major2').value);
   });
   $('#regdays').addEventListener('click', async (e) => {
+    if (e.target.id === 'reg-backups') { openCrnDialog(); return; }
     const chip = e.target.closest('[data-crn]');
     if (!chip) return;
     const ok = await copyText(chip.dataset.crn);

@@ -683,7 +683,21 @@ async function plansTest() {
   check('the exams page lists the term\'s finals and searches them', allRows > 100 && await p.locator('.ex-table tr').count() >= 1
     && (await p.textContent('.ex-table')).includes('CS 201') && await p.evaluate(() => document.activeElement.id) === 'ex-q', `${allRows}`);
   await p.fill('#ex-q', ''); await p.check('#ex-mine'); await p.waitForTimeout(200);
-  check('"Only my courses" keeps your finals, marked', await p.locator('.ex-table tr').count() === await p.locator('.ex-table tr.mine').count() && await p.locator('.ex-table tr.mine').count() >= 1);
+  check('"Only my finals" keeps your finals, marked', await p.locator('.ex-table tr').count() === await p.locator('.ex-table tr.mine').count() && await p.locator('.ex-table tr.mine').count() >= 1);
+  const bySec = await p.evaluate(() => {
+    const keep = [App.exams, JSON.stringify(tt()), { ...App.exPage }], out = {};
+    const c = App.idx.byCode.get('ORG 301'), pick = (g) => { store.tts[store.term] = { order: [c.code], courses: { [c.code]: { color: 0, sel: { '': c.lecture.sections.find((x) => x.group === g).crn } } } }; renderExams(); };
+    const seen = () => ({ days: [...document.querySelectorAll('.ex-chip.mine b')].map((x) => x.textContent).join(), rows: [...document.querySelectorAll('.ex-table tr.mine .ex-secs')].map((x) => x.textContent).join(), all: document.querySelectorAll('.ex-table tr').length });
+    const ex = (section, date) => ({ code: c.code, section, crn: null, date, start: 880, end: 1030, place: `R${section}` });
+    App.exPage = { q: '', mine: false };
+    App.exams = indexExams({ exams: [ex('A', '2027-01-05'), ex('B', '2027-01-12')] }); pick('A'); out.a = seen(); pick('B'); out.b = seen();
+    App.exams = indexExams({ exams: [ex('A', '2027-01-05')] }); pick('B'); out.unlisted = seen();
+    App.exams = indexExams({ exams: [ex('', '2027-01-05')] }); pick('B'); out.whole = seen().days;
+    App.exams = keep[0]; store.tts[store.term] = JSON.parse(keep[1]); App.exPage = keep[2]; renderExams();
+    return out;
+  });
+  check('only your own section\'s final is marked, not the other sections of the course', bySec.a.days === '5' && bySec.a.rows === 'A' && bySec.a.all === 2 && bySec.b.days === '12' && bySec.b.rows === 'B'
+    && bySec.unlisted.days === '' && bySec.whole === '5', JSON.stringify(bySec));
   // appearance: fade recitations, compact size, round corners
   await p.evaluate(() => { store.prefs.fade = ['REC']; store.prefs.tableSize = 'compact'; store.prefs.radius = 'round'; applyTheme(); setView('timetable'); });
   await p.waitForTimeout(200);
@@ -706,6 +720,7 @@ async function plansTest() {
   if (bkRoom) {
     await p.evaluate((r) => { App.room = r; App.roomWeek = null; setView('rooms'); }, bkRoom); await p.waitForTimeout(300);
     check('a room lists its week picker and the grid renders', await p.locator('[data-room-week]').count() >= 1 && await p.locator('#room-grid .tt').count() === 1, bkRoom);
+    check('who booked a room is neither stored nor shown', await p.evaluate(() => Object.values(App.bookings.events).every((e) => Object.keys(e).join() === 'title')));
   }
   // guides: list, reader, deep link, back
   await p.click('.tabs [data-view="tools"]'); await p.click('#subnav [data-view="guides"]'); await p.waitForTimeout(300);
@@ -864,12 +879,30 @@ async function choosingTest() {
   await p.click('#dlg-course [data-close]');
   await p.evaluate(() => { addCourse('CS 201'); openCrnDialog(); });
   check('the CRN list marks lectures that went during registration last time', /Full by day 2, 10:15 in Spring 2025-2026/.test(await p.textContent('#crn-body')), await p.textContent('#crn-body'));
+  check('no backups once registration is over', await p.locator('.crn-b').count() === 0);
   await p.click('#dlg-crn [data-close]');
   await p.evaluate(() => openFinder());
   await p.selectOption('#fd-grading', 'nofinal');
   await p.waitForFunction(() => /fit/.test(document.querySelector('#fd-status').textContent));
   check('the course finder filters by grading too', /of 2 courses fit/.test(await p.textContent('#fd-status')), await p.textContent('#fd-status'));
   await p.click('#dlg-finder [data-close]');
+
+  // plan B, in a term whose registration is still ahead
+  const back = await p.evaluate(async () => { const t = store.term; await setTerm('202602'); return t; });
+  await p.waitForFunction(() => App.idx.term === '202602');
+  await p.evaluate(() => { store.tts[store.term] = { order: [], courses: {} }; addCourse('MATH 102'); addCourse('SPS 102'); App.liveSeats = {};
+    App.liveSeats[entry('MATH 102').sel['']] = { row: [200, 200, 0], at: '2027-02-10T09:00:00Z' }; openCrnDialog(); });
+  const lec = await p.evaluate(() => entry('MATH 102').sel['']);
+  check('a full section opens its backups', await p.locator(`.crn-b[data-b="${lec}"][open] [data-b-use]`).count() >= 1);
+  const bk = await p.evaluate((crn) => { const bs = backupsFor(App.idx.byCrn.get(crn)); return { n: bs.length, linked: bs.every((x) => { const s = x.sels['MATH 102'], l = App.idx.byCrn.get(s['']); return App.idx.byCrn.get(s.R).group[0] === l.group && l.crn !== crn; }) }; }, lec);
+  check('a backup lecture comes with its own recitation', bk.n > 0 && bk.linked, JSON.stringify(bk));
+  await p.click(`.crn-b[data-b="${lec}"] [data-b-use="0"]`);
+  const sw = await p.evaluate((crn) => ({ now: entry('MATH 102').sel[''], note: $('.crn-note').textContent, clash: computeClashes(planBlocks()).pairs.length, again: backupsFor(App.idx.byCrn.get(entry('MATH 102').sel[''])).some((x) => x.sels['MATH 102'][''] === crn) }), lec);
+  check('switching changes the timetable, gives the new CRNs and drops the full one from the backups', sw.now !== lec && sw.note.includes(sw.now) && !sw.clash && !sw.again, JSON.stringify(sw));
+  await p.click('#crn-undo');
+  check('and can be undone', await p.evaluate(() => entry('MATH 102').sel['']) === lec && await p.locator('.crn-note').count() === 0);
+  await p.click('#dlg-crn [data-close]');
+  await p.evaluate(async (t) => { delete store.tts['202602']; App.liveSeats = {}; await setTerm(t); }, back);
 
   // friends: everyone's week from their links
   await p.evaluate(() => {

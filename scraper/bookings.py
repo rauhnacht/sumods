@@ -7,10 +7,10 @@ Student Resources' room system.
 Source (public, no sign-in): https://suis.sabanciuniv.edu/prod/SABANCI_ROOMS.main_request
   sabanci_rooms.p_response            rooms of the selected buildings (code, name, category, capacity)
   sabanci_rooms.p_response_2_2_new    one room's bookings over a date range
-  sabanci_rooms.r_crn1                one booking's detail: who asked for it and what it is
+  sabanci_rooms.r_crn1                one booking's detail: what it is (it also names who asked; that isn't kept)
 
 A booking whose id is a number is a course section (its CRN, already in the schedule);
-one that starts with "L" is an event, and its detail page gives the requester and title.
+one that starts with "L" is an event, and its detail page gives the title.
 
   python scraper/bookings.py                    # this week and next
   python scraper/bookings.py --days 28
@@ -108,7 +108,7 @@ def parse_detail(page: str) -> dict:
     text = clean(html.unescape(re.sub(r"<[^>]+>", " | ", re.sub(r"<(script|style)[^>]*>.*?</\1>", "", page, flags=re.S))))
     parts = [p.strip() for p in text.split("|") if p.strip()]
     found = {}
-    for key, label in (("by", "Name"), ("event", "Event No / Name"), ("event", "Event")):
+    for key, label in (("event", "Event No / Name"), ("event", "Event")):
         if key in found:
             continue
         if label in parts:
@@ -119,7 +119,7 @@ def parse_detail(page: str) -> dict:
     title = re.sub(r"^[A-Za-z]?\d+\s*/\s*", "", title)
     # SUIS stores some Turkish letters as "?" or U+FFFD; that's how the page sends them and they
     # can't be recovered, so they're shown as a neutral dot rather than a question mark.
-    return {"by": found.get("by", ""), "title": tidy(title)}
+    return {"title": tidy(title)}      # the page also names who booked it; SUMods doesn't keep that
 
 
 def tidy(title: str) -> str:
@@ -188,7 +188,7 @@ def main():
         "source": BASE + "SABANCI_ROOMS.main_request",
         "from": start.isoformat(), "to": end.isoformat(),
         "rooms": {f'{x["b"]} {x["r"]}': {k: x[k] for k in ("desc", "cat", "cap")} for x in rooms},
-        "events": {k: {**v, "title": tidy(v.get("title", ""))} for k, v in sorted(events.items()) if k in used},
+        "events": {k: {"title": tidy(v.get("title", ""))} for k, v in sorted(events.items()) if k in used},
         "bookings": sorted(bookings, key=lambda b: (b["room"], b["from"], b["start"])),
     }
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")

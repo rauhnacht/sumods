@@ -848,6 +848,24 @@ dialog::backdrop { background: rgba(10, 18, 32, .45); }
 .crn-num { font-weight: 700; font-size: 15px; letter-spacing: .02em; }
 .crn-for { color: var(--ink-2); font-size: 13px; }
 .crn-copy { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+.crn-row + .crn-b { margin: -2px 0 6px; }
+.crn-b { padding: 0 10px; font-size: 13px; color: var(--ink-2); }
+.dlg-body p.crn-b { font-size: 13px; margin: -2px 0 6px; }
+.crn-b summary { cursor: pointer; padding: 3px 0; }
+.crn-b summary b, .crn-alt b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.crn-b summary .n { color: var(--ink-3); white-space: nowrap; }
+.crn-b ul { list-style: none; margin: 4px 0 8px; padding: 0; }
+.crn-b li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--rule); }
+.crn-b li small, .crn-b > small { color: var(--ink-3); font-size: 12px; }
+.crn-b li .btn { flex: none; }
+.crn-alt { display: block; border: 0; background: none; padding: 2px 0; text-align: left; color: inherit; font-size: 13px; }
+.crn-alt:hover b { color: var(--accent); }
+.crn-alt .crn-copy { margin-left: 6px; }
+.dlg-body .crn-first, .dlg-body .crn-note { background: var(--c2-bg); color: var(--c2-ink); border-radius: 9px; padding: 8px 10px; }
+.dlg-body .crn-note { background: var(--accent-soft); color: var(--ink); font-size: 13.5px; margin-bottom: 12px; }
+.crn-note #crn-undo { float: right; }
+.crn-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; }
 textarea.paste { width: 100%; min-height: 72px; border: 1px solid var(--rule); border-radius: 9px; padding: 8px 10px; background: var(--surface-2); resize: vertical; font-size: 14px; }
 
 .opt { display: flex; align-items: flex-start; gap: 9px; padding: 7px 0; font-size: 14px; }

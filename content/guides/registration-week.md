@@ -1,7 +1,7 @@
 ---
 title: Registration week checklist
 description: What to have ready before your registration day, and what to do if a section fills up.
-updated: 2026-12-24
+updated: 2026-12-26
 order: 2
 tag: Registration
 ---
@@ -11,7 +11,7 @@ Registration at Sabancı happens on SUIS, over a few registration days set in th
 
 ## A week before
 
-1. **Build the timetable** you want, then duplicate it into a second plan with alternatives for the courses most likely to fill up.
+1. **Build the timetable** you want, and open **CRNs**: under each section it shows what to enter if that one is full. Sections with no backup are listed at the top; enter those first.
 2. **Check your credits.** The summary above your course list adds up SU credits and ECTS; it turns red above 20 SU credits, the usual per-term maximum.
 
 ![The summary above your course list: courses, credits, hours and days on campus.](reg-summary.webp)
@@ -20,16 +20,16 @@ Registration at Sabancı happens on SUIS, over a few registration days set in th
 
 ## The day before
 
-- Open **CRNs** and keep the list on your phone. It's grouped by the day each course opens for you, so you can go through it in order.
+- Open **CRNs** and keep the list on your phone. It's grouped by the day each course opens for you, so you can go through it in order. **Copy with backups** gives you the same list as text for your notes app.
 
-![Tap a CRN to copy it.](tt-crns.webp)
+![Tap a CRN to copy it. The line under it is what to enter if it's full.](reg-backups.webp)
 - See what went early last time. A course's panel lists when each section filled in earlier terms, and the CRN list marks lectures that were full before registration ended. Register those first.
 - Note the sections that were nearly full — the seat counts are in the section pickers and the course panel.
 
 ## On the day
 
 1. Register the courses that open for you that day first, in the order you care about most.
-2. If a section is full, switch to your plan B in the **Plan ▾** menu: its CRNs are one tap away.
+2. If a section is full, open the line under it in **CRNs** and tap **Switch to it**. Your timetable changes, the new CRNs come up to copy, and the other backups are worked out again around the change. A backup can change two sections, because a lecture takes its own recitations; if you already registered for the old recitation, drop it.
 3. If you need a full section, open its course panel and tap **Notify me** — SUMods will alert you when a seat opens (this needs notifications allowed in your browser).
 
 ## During add/drop

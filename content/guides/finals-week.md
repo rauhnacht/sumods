@@ -18,7 +18,7 @@ Once the schedule is out, the card under your timetable switches from registrati
 **Timetable → Finals** lists all finals by day. Use it to
 
 - search a course, an instructor or a room,
-- tick **Only my courses** for a clean list of yours,
+- tick **Only my finals** for a clean list of yours (your sections, not every section of the course),
 - jump to a day from the strip at the top — days with one of your finals are outlined.
 
 ![The Finals page: every final, day by day.](exams.webp)

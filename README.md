@@ -84,6 +84,10 @@ scraper/seats.py     seat availability per CRN
   service, opening a course panel refreshes its seats straight from BannerWeb.
 - **CRNs** — a tap-to-copy list, since the add/drop worksheet takes CRNs one box at a time.
   Paste a friend's CRN list to load their timetable, or share a link.
+- **Backups** — until registration is over, each CRN in that list shows what to enter if it's full:
+  sections that fit the rest of the week, with the lecture or recitation that has to change along.
+  One tap switches the timetable; sections with no backup are listed first. Your other courses move
+  only when nothing else has a seat.
 - **Prerequisite graph** — the course panel draws what a course needs first (two levels
   back, alternatives dashed) and what it opens up; every box is clickable. Built from the
   prerequisite text `details.py` parses into codes.
@@ -94,7 +98,7 @@ scraper/seats.py     seat availability per CRN
 - **Your own events** — club meetings, a job, the gym: they sit in the timetable, count in
   clash checks and the optimiser, and go into the calendar file and the image.
 - **Room bookings** — the Rooms tab also shows what else is booked on a room this week and next
-  (club events, review hours, extra exams — with who booked it), read from the university's public
+  (club events, review hours, extra exams; never who booked it), read from the university's public
   room booking system by `scraper/bookings.py` into `data/bookings.json` every four hours. Some
   Turkish letters arrive from that system as "?"; they're shown as "·".
 - **Guides** — short articles (registration week, finals, this term's dates, how to use each tab)

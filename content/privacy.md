@@ -29,7 +29,7 @@ In short:
 
 ## People named on the site
 
-SUMods shows what the university publishes: instructors' names in the schedule and syllabi, and the names on room bookings. The connector never returns who booked a room. If you are named here and want something removed, open an issue as described below.
+SUMods shows what the university publishes: instructors' names in the schedule and syllabi. For room bookings it shows what a room is booked for, not who booked it. If you are named here and want something removed, open an issue as described below.
 
 ## Questions and changes
 
