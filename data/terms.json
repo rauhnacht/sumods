@@ -4,18 +4,18 @@
   {
    "code": "202602",
    "name": "Spring 2026-2027",
-   "updated": "2026-12-29T12:27:00Z",
+   "updated": "2026-12-29T22:12:14Z",
    "courses": 521,
    "sections": 1444,
-   "hash": "9455dd4fe1c9"
+   "hash": "8f369188b0a4"
   },
   {
    "code": "202601",
    "name": "Fall 2026-2027",
-   "updated": "2026-12-29T12:27:20Z",
-   "courses": 531,
-   "sections": 1463,
-   "hash": "124aec4c2ce8"
+   "updated": "2026-12-29T22:12:33Z",
+   "courses": 528,
+   "sections": 1415,
+   "hash": "ada4472f9a12"
   },
   {
    "code": "202503",
