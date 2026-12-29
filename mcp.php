@@ -532,6 +532,12 @@ function splitRooms($place) {
     return $out;
 }
 
+/** Weeks without classes that the university's data doesn't show, kept by hand in data/no-classes.json. */
+function classBreak($code, $date) {
+    foreach (dataFile('no-classes') ?? [] as $x) if (strpos($code, $x['codes']) === 0 && $date >= $x['from'] && $date <= $x['to']) return $x['note'];
+    return null;
+}
+
 /** Which weekday's classes a date runs, by term: null outside classes and on days off, the replaced weekday on make-up Saturdays. */
 function classDay($date) {
     foreach (termCodes() as $t) {
@@ -558,16 +564,33 @@ function toolRooms($a) {
     $want = ['SBS' => 'FMAN', 'SOM' => 'FMAN', 'IC' => 'INFORMATION CENTER'][$want] ?? $want;
     list($term, $days, $why) = classDay($date);
     $bk = dataFile('bookings') ?: ['rooms' => [], 'bookings' => [], 'from' => '9999', 'to' => '0000'];
-    $busy = []; $taught = [];
+    $covered = $date >= $bk['from'] && $date <= $bk['to']; $dow = weekdayOf($date);
+    $busy = []; $taught = []; $codes = []; $breaks = []; $dated = [];
+    // The schedule lists every group of the term, also those that met only in its first weeks (the preparatory year changes groups half-way):
+    // where the room's bookings are known, only the classes booked on the date count.
+    if ($covered) foreach ($bk['bookings'] as $b) if (ctype_digit((string) $b['id'])) foreach (splitRooms($b['room']) as $r) {
+        $dated[$r] = $dated[$r] ?? [];
+        if ($date >= $b['from'] && $date <= $b['to']) foreach ($b['days'] as $d) $dated[$r]["{$b['id']} $d {$b['start']}"] = true;
+    }
     if ($term) {
         foreach (schedule($term)['courses'] as $c) foreach ($c['components'] as $comp) foreach ($comp['sections'] as $sec) foreach ($sec['meetings'] as $m) foreach (splitRooms($m[3]) as $r) {
             $taught[$r] = true;
-            if (in_array($m[0], $days, true)) $busy[$r][] = [$m[1], $m[2]];
+            $codes[$sec['crn']] = $c['code'];
+            if (!in_array($m[0], $days, true) || (isset($dated[$r]) && !isset($dated[$r]["{$sec['crn']} {$m[0]} {$m[1]}"]))) continue;
+            if ($pause = classBreak($c['code'], $date)) { if ($want === '' || strpos($r, "$want ") === 0) $breaks[$pause] = true; continue; }
+            $busy[$r][] = [$m[1], $m[2]];
         }
         foreach (dataFile("$term-exams")['exams'] ?? [] as $e) if ($e['date'] === $date && $e['start'] !== null) foreach (splitRooms($e['place']) as $r) $busy[$r][] = [$e['start'], $e['end']];
     }
-    $covered = $date >= $bk['from'] && $date <= $bk['to']; $dow = weekdayOf($date);
-    foreach ($bk['bookings'] as $b) if ($date >= $b['from'] && $date <= $b['to'] && in_array($dow, $b['days'], true)) foreach (splitRooms($b['room']) as $r) $busy[$r][] = [$b['start'], $b['end']];
+    $holiday = $term && in_array($date, array_column(dataFile("$term-calendar")['holidays'], 'date'), true);
+    foreach ($bk['bookings'] as $b) {
+        if ($date < $b['from'] || $date > $b['to'] || !in_array($dow, $b['days'], true)) continue;
+        if (ctype_digit((string) $b['id'])) {           // a class: not on a day off
+            if ($holiday) continue;
+            if (classBreak($codes[$b['id']] ?? '', $date)) continue;
+        }
+        foreach (splitRooms($b['room']) as $r) $busy[$r][] = [$b['start'], $b['end']];
+    }
     foreach ($busy as $r => $list) if (preg_match('~^(\S+) (\w+)/(\w+)$~', $r, $m)) foreach ([$m[2], $m[3]] as $n) $busy["{$m[1]} $n"] = array_merge($busy["{$m[1]} $n"] ?? [], $list);      // FENS G049/G050 are one room and two
     $rooms = [];
     foreach ($bk['rooms'] as $r => $info) $rooms[canonRoom($r)] = $info;
@@ -588,8 +611,9 @@ function toolRooms($a) {
         $out[] = array_filter(['room' => $r, 'capacity' => $info['cap'] ?? null, 'type' => $info['desc'] ?? null, 'free_until' => $next === null ? 'end of the day' : hhmm($next)]);
     }
     usort($out, function ($a, $b) { return strnatcmp($a['room'], $b['room']); });
-    return array_filter(['date' => "$date " . DAYS[$dow], 'window' => hhmm($from) . '-' . hhmm($to), 'day_note' => $why, 'free_rooms' => count($out), 'rooms' => array_slice($out, 0, 60),
-        'note' => $covered ? 'Counts classes, finals and room bookings. A free room can still be locked or in use.' : 'Room bookings are only complete from ' . $bk['from'] . ' to ' . $bk['to'] . '; outside those dates some are missing here.'], function ($v) { return $v !== null; });
+    return array_filter(['date' => "$date " . DAYS[$dow], 'window' => hhmm($from) . '-' . hhmm($to), 'day_note' => implode(' ', array_filter(array_merge([$why], array_keys($breaks)))) ?: null, 'free_rooms' => count($out), 'rooms' => array_slice($out, 0, 60),
+        'note' => ($covered ? 'Counts classes, finals and room bookings. A free room can still be locked or in use.' : 'Room bookings are only complete from ' . $bk['from'] . ' to ' . $bk['to'] . '; outside those dates some are missing here.')
+            . ($want === 'SL' && $term && !$breaks ? ' SL rooms count as in use whenever the preparatory year is timetabled; its weeks without classes are not in the university\'s data, so more of them may be empty.' : '')], function ($v) { return $v !== null; });
 }
 
 function toolDates($a) {

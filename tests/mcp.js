@@ -179,21 +179,27 @@ async function rooms() {
   const canon = (x) => x.trim().replace(/^Altunizade Campus\s+/, 'ALT ').replace(/^Art and Research Center\s+/, 'SUSAM ');
   const names = (x) => (x || '').split(/\s+\/\s+|,\s*/).filter(Boolean).map(canon);
   const day = { '2026-12-23': [2], '2026-12-26': [4, 5], '2026-12-28': [0], '2026-12-31': [3], '2027-01-01': [], '2027-01-09': [] };
+  const breaks = data('no-classes'), codeOf = Object.fromEntries(T.courses.flatMap((c) => c.components.flatMap((k) => k.sections.map((s) => [s.crn, c.code]))));
   const bad = []; let free = 0, asked = 0;
   for (const [date, classes] of Object.entries(day)) {
     const dow = (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
-    const busy = (room, from, to) => T.courses.some((c) => c.components.some((k) => k.sections.some((s) => s.meetings.some((m) => classes.includes(m[0]) && m[1] < to && from < m[2] && names(T.places[m[3]]).includes(room)))))
-      || bk.bookings.some((b) => canon(b.room) === room && b.from <= date && date <= b.to && b.days.includes(dow) && b.start < to && from < b.end)
+    const pause = (code) => breaks.some((x) => (code || '').startsWith(x.codes) && date >= x.from && date <= x.to);
+    const dated = bk.bookings.filter((b) => /^\d/.test(b.id));
+    const held = (room, crn, m) => { const all = date <= bk.to ? dated.filter((b) => canon(b.room) === room) : []; return !all.length || all.some((b) => b.id === String(crn) && b.days.includes(m[0]) && b.start === m[1] && b.from <= date && date <= b.to); };
+    const busy = (room, from, to) => T.courses.some((c) => !pause(c.code) && c.components.some((k) => k.sections.some((s) => s.meetings.some((m) => classes.includes(m[0]) && m[1] < to && from < m[2] && names(T.places[m[3]]).includes(room) && held(room, s.crn, m)))))
+      || bk.bookings.some((b) => canon(b.room) === room && !(/^\d/.test(b.id) && (date === '2027-01-01' || pause(codeOf[b.id]))) && b.from <= date && date <= b.to && b.days.includes(dow) && b.start < to && from < b.end)
       || exams.some((e) => e.date === date && e.start < to && from < e.end && names(e.place).includes(room));
     for (const [a, b] of [['08:40', '10:30'], ['13:00', '14:00'], ['17:40', '19:30']]) {
       const r = await call('find_free_rooms', { date, from: a, to: b });
       const got = new Set(r.rooms.map((x) => x.room)); asked += 1; free += got.size;
       got.forEach((x) => { if (busy(x, mins(a), mins(b))) bad.push(`${date} ${a}: ${x} is in use`); });
       r.rooms.filter((x) => /^\d/.test(x.free_until)).forEach((x) => { if (busy(x.room, mins(a), mins(x.free_until)) || !busy(x.room, mins(x.free_until), mins(x.free_until) + 1)) bad.push(`${date} ${x.room} free until ${x.free_until}`); });
-      if (r.free_rooms <= 60) Object.keys(bk.rooms).filter((x) => /^(FASS|FMAN) /.test(x) && !(/^FASS/.test(x) && ['Laboratory', 'Studio Room', ''].includes(bk.rooms[x].cat)) && !got.has(x) && !busy(x, mins(a), mins(b))).forEach((x) => bad.push(`${date} ${a}: ${x} is free but not listed`));
+      if (r.free_rooms <= 60) Object.keys(bk.rooms).filter((x) => /^(FASS|FMAN|SL) /.test(x) && !(/^FASS/.test(x) && ['Laboratory', 'Studio Room', ''].includes(bk.rooms[x].cat)) && !got.has(x) && !busy(x, mins(a), mins(b))).forEach((x) => bad.push(`${date} ${a}: ${x} is free but not listed`));
     }
   }
   check(`rooms: ${asked} questions, ${free} free rooms named`, bad.length === 0 && free > 100, bad.slice(0, 5));
+  const sl = await call('find_free_rooms', { building: 'SL', date: '2026-12-29', from: '15:00' }), slBefore = await call('find_free_rooms', { building: 'SL', date: '2026-12-22', from: '15:00' });
+  check('rooms: SL is free in a week without preparatory classes, and in use in one with them', sl.rooms.some((r) => r.room === 'SL G038') && /no classes/.test(sl.day_note) && slBefore.free_rooms < sl.free_rooms, [sl.free_rooms, slBefore.free_rooms, sl.day_note]);
   const fassRooms = (await call('find_free_rooms', { building: 'FASS', from: '06:00', to: '06:30' })).rooms.map((r) => r.room);
   check('free rooms: only the classrooms in FASS', fassRooms.includes('FASS 1101') && !fassRooms.includes('FASS G030') && !fassRooms.includes('FASS 1077'), fassRooms);
   const text = JSON.stringify(await Promise.all(Object.keys(day).map((date) => call('find_free_rooms', { date, from: '09:00', to: '10:00' }))));

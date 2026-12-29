@@ -722,6 +722,23 @@ async function plansTest() {
   if (bkRoom) {
     await p.evaluate((r) => { App.room = r; App.roomWeek = null; setView('rooms'); }, bkRoom); await p.waitForTimeout(300);
     check('a room lists its week picker and the grid renders', await p.locator('[data-room-week]').count() >= 1 && await p.locator('#room-grid .tt').count() === 1, bkRoom);
+    const wk = await p.evaluate(async (home) => {
+      const show = (room) => { App.room = room; App.roomWeek = null; renderRooms(); return document.querySelector('#room-grid-wrap').innerText; };
+      const keep = [App.bookings, App.noClasses, App.exams, App.room, App.calendar], from = addDaysISO(istanbulToday(), -istanbulNow().day), out = {};
+      App.calendar = { classesStart: addDaysISO(from, -70), classesEnd: addDaysISO(from, 28), holidays: [] };
+      const c = App.idx.byCode.get('ENG 0003'), sec = c.lecture.sections.find((s) => s.meetings.some((m) => m.place === 'SL G038')), m = sec.meetings.find((x) => x.place === 'SL G038');
+      const row = (to) => ({ room: 'SL G038', id: sec.crn, start: m.start, end: m.end, days: [m.day], from: addDaysISO(from, -28), to });
+      App.exams = null; App.noClasses = [];
+      const book = (b) => { App.bookings = { updated: from, from, to: addDaysISO(from, 13), rooms: {}, events: {}, bookings: b }; };
+      book([row(addDaysISO(from, 28))]); out.now = show('SL G038'); book([row(addDaysISO(from, -3))]); out.ended = show('SL G038');
+      App.noClasses = [{ codes: 'ENG 0', from: addDaysISO(from, -7), to: addDaysISO(from, 13), note: 'No prep classes.' }]; book([row(addDaysISO(from, 28))]); out.pause = show('SL G038');
+      [App.bookings, App.noClasses, App.exams] = keep;
+      App.calendar = keep[4]; await setTerm('202602'); App.calendar = { classesStart: addDaysISO(from, 40), classesEnd: addDaysISO(from, 150), holidays: [] }; out.spring = show('SL G038'); out.weeks = document.querySelectorAll('[data-room-week]').length;
+      document.querySelector('[data-room-term]').click(); while (App.idx.term !== '202601') await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => setTimeout(r, 200)); out.back = App.room === 'SL G038' && store.term; App.room = keep[3]; renderRooms(); return out;
+    });
+    check('a room\'s week counts only the classes dated for it, and none in a break', /1 class that week/.test(wk.now) && /0 classes that week/.test(wk.ended) && /0 classes that week/.test(wk.pause) && /No prep classes/.test(wk.pause), JSON.stringify([wk.now, wk.ended, wk.pause].map((x) => x.slice(0, 90))));
+    check('a term that has not started shows a usual week, never "This week"', /not this week/.test(wk.spring) && wk.weeks === 0 && wk.back === '202601', JSON.stringify([wk.spring.slice(0, 120), wk.weeks, wk.back]));
     check('who booked a room is neither stored nor shown', await p.evaluate(() => Object.values(App.bookings.events).every((e) => Object.keys(e).join() === 'title')));
   }
   // guides: list, reader, deep link, back

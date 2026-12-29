@@ -39,8 +39,9 @@ function durText(mins) {
 /** The term code whose classes are running today (Istanbul date), independent of code sort
  * order — a future term can already be listed (and sorts higher) before its classes start. */
 function activeTermCode(dateStr) {
-  const [y, m] = (dateStr || istanbulToday()).split('-').map(Number);
+  const [y, m, d] = (dateStr || istanbulToday()).split('-').map(Number);
   if (m >= 8) return `${y}01`;
+  if (m === 1 && d <= 16) return `${y - 1}01`;          // the fall term's finals
   if (m <= 4) return `${y - 1}02`;
   return `${y - 1}03`;
 }
@@ -3964,7 +3965,8 @@ function roomList() {
    rest — club events, office and review hours, extra exams — are "events", without who booked them. */
 async function loadBookings() {
   if (App.bookings !== undefined) return App.bookings;
-  if (window.SUMODS_DATA) return (App.bookings = window.SUMODS_DATA.bookings || null);
+  if (window.SUMODS_DATA) { App.noClasses = window.SUMODS_DATA.noClasses || []; return (App.bookings = window.SUMODS_DATA.bookings || null); }
+  App.noClasses = await fetchJSON('data/no-classes.json').catch(() => []);
   App.bookings = await fetchJSON('data/bookings.json').catch(() => null);
   return App.bookings;
 }
@@ -3996,6 +3998,40 @@ function roomEvents(room, monday) {
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
 }
 
+/** Weeks without classes that the university's data doesn't show, kept by hand in data/no-classes.json. */
+const classBreak = (code, iso) => (App.noClasses || []).find((x) => code.startsWith(x.codes) && iso >= x.from && iso <= x.to) || null;
+
+/** Is the week starting on monday one of the selected term's own? Weeks before its first class, or long after it, are not. */
+function weekInTerm(monday) {
+  const cal = App.calendar;
+  return !!(cal && cal.classesStart && addDaysISO(monday, 6) >= cal.classesStart && monday <= addDaysISO(cal.examsEnd || cal.classesEnd, 35));
+}
+
+/** The classes and finals held in a room in one real week, one entry per date. The schedule lists every group of the term, also those that
+ * met only in its first weeks (the preparatory year changes groups half-way), so the dated bookings decide. mcp.php repeats these rules. */
+function roomWeekClasses(room, monday) {
+  const cal = App.calendar, out = [], breaks = new Set();
+  const dated = ((App.bookings && App.bookings.bookings) || []).filter((b) => canonRoom(b.room) === room && /^\d/.test(b.id));
+  const list = roomIndex().get(room) || [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDaysISO(monday, i);
+    if (date < cal.classesStart || (cal.holidays || []).some((h) => h.date === date)) continue;
+    const off = (cal.partial || []).filter((x) => x.date === date), made = (cal.makeups || []).filter((x) => x.date === date).flatMap((x) => x.source || []);
+    for (const { sec, m } of list) {
+      const own = m.day === i && !off.some((x) => inWindow(m, x));
+      if (!own && !made.some((src) => weekdayOf(src.date) === m.day && inWindow(m, src))) continue;
+      const booked = dated.some((b) => b.id === sec.crn && b.start === m.start && b.days.includes(m.day) && b.from <= date && date <= b.to);
+      if (!booked && (dated.length || date > cal.classesEnd)) continue;
+      const pause = classBreak(sec.course.code, date);
+      if (pause) { breaks.add(pause.note); continue; }
+      out.push({ sec, day: i, start: m.start, end: m.end });
+    }
+    ((App.exams && App.exams.list) || []).filter((e) => e.date === date && e.start != null && e.end != null && String(e.place || '').split(/,\s*|\s+\/\s+/).some((r) => canonRoom(r) === room))
+      .forEach((e) => out.push({ exam: e, day: i, start: e.start, end: e.end }));
+  }
+  return { list: out, breaks: [...breaks] };
+}
+
 function buildingOf(place) {
   const parts = place.split(' ');
   return parts.length > 1 ? parts.slice(0, -1).join(' ') : place;
@@ -4018,30 +4054,38 @@ function renderRooms() {
 
   const wrap = $('#room-grid-wrap');
   if (!App.room) { wrap.innerHTML = '<p class="empty-note">Pick a room to see its week.</p>'; return; }
-  const meetings = roomIndex().get(App.room) || [];
-  const blocks = meetings.map(({ sec, m }, i) => ({
-    id: `r:${i}`, kind: 'room', day: m.day, start: m.start, end: m.end,
-    color: Math.abs([...sec.course.subj].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7)) % COLORS,
-    code: sec.component.code, group: sec.group, where: sec.people[0] || '',
-  }));
-  const weeks = bookingWeeks();
+  const weeks = bookingWeeks().filter(weekInTerm);
   if (!weeks.includes(App.roomWeek)) App.roomWeek = weeks[0] || null;
+  // a real week when the bookings cover one of this term's; otherwise the term's typical week, without dates
+  const real = App.roomWeek ? roomWeekClasses(App.room, App.roomWeek) : null;
+  const meetings = real ? real.list : (roomIndex().get(App.room) || []).map(({ sec, m }) => ({ sec, day: m.day, start: m.start, end: m.end }));
+  const classes = meetings.filter((x) => x.sec).length, finals = meetings.length - classes;
+  const tint = (code) => Math.abs([...code.split(' ')[0]].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7)) % COLORS;
+  const blocks = meetings.map(({ sec, exam, day, start, end }, i) => ({
+    id: `r:${i}`, kind: 'room', day, start, end, color: tint(sec ? sec.course.code : exam.code),
+    code: sec ? sec.component.code : `${exam.code} final`, group: sec ? sec.group : exam.section && exam.section !== '0' ? exam.section : '', where: sec ? sec.people[0] || '' : '',
+  }));
+  const terms = App.index.terms.map((t) => t.code);
+  const nowTerm = App.calendar && App.calendar.classesStart > istanbulToday() ? terms[terms.indexOf(App.idx.term) + 1] : defaultTermCode(App.index.terms);
   const events = App.roomWeek ? roomEvents(App.room, App.roomWeek) : [];
   events.forEach((ev, i) => blocks.push({ id: `rb:${i}`, kind: 'room', day: ev.day, start: ev.start, end: ev.end,
     color: 7, code: ev.title, group: '', where: '', cls: 'booking' }));
   const info = App.bookings && App.bookings.rooms ? App.bookings.rooms[App.room] : null;
+  const thisWeek = addDaysISO(istanbulToday(), -istanbulNow().day);
   const facts = info ? [info.desc, info.cap ? `${info.cap} seats` : ''].filter(Boolean).join(' · ') : '';
   const weekLabel = (w) => { const end = addDaysISO(w, 6); return `${dayLabel(w, false)} – ${dayLabel(end, false)}`; };
-  wrap.innerHTML = `<h3 class="building">${esc(App.room)} — ${meetings.length} class${meetings.length === 1 ? '' : 'es'} a week${events.length ? `, ${events.length} other booking${events.length === 1 ? '' : 's'}` : ''}</h3>
+  wrap.innerHTML = `<h3 class="building">${esc(App.room)} — ${classes} class${classes === 1 ? '' : 'es'} ${real ? 'that week' : 'a week'}${finals ? `, ${finals} final${finals === 1 ? '' : 's'}` : ''}${events.length ? `, ${events.length} other booking${events.length === 1 ? '' : 's'}` : ''}</h3>
     ${facts ? `<p class="cat-sub">${esc(facts)}</p>` : ''}
-    ${weeks.length ? `<div class="room-weeks seg" role="group" aria-label="Week">${weeks.map((w, k) => `<button type="button" class="chip-btn" data-room-week="${w}" aria-pressed="${w === App.roomWeek}">${k === 0 ? 'This week' : k === 1 ? 'Next week' : esc(weekLabel(w))}</button>`).join('')}</div>` : ''}
+    ${!real && nowTerm && nowTerm !== App.idx.term ? `<p class="cat-sub">A usual week in ${esc(App.idx.name)}, not this week. <button type="button" class="linkish" data-room-term="${nowTerm}">See this week (${esc(termLabel(nowTerm))})</button></p>` : ''}
+    ${real ? real.breaks.map((x) => `<p class="cat-sub">${esc(x)}</p>`).join('') : ''}
+    ${weeks.length ? `<div class="room-weeks seg" role="group" aria-label="Week">${weeks.map((w, k) => `<button type="button" class="chip-btn" data-room-week="${w}" aria-pressed="${w === App.roomWeek}">${w === thisWeek ? 'This week' : w === addDaysISO(thisWeek, 7) ? 'Next week' : esc(weekLabel(w))}</button>`).join('')}</div>` : ''}
     <div class="card grid-card" id="room-grid"></div>
     ${events.length ? `<div class="card room-bookings"><h4>Other bookings · ${esc(weekLabel(App.roomWeek))}</h4>
       <table><tbody>${events.map((ev) => `<tr><td class="nw"><b>${esc(dayLabel(ev.date))}</b></td><td class="nw">${esc(hhmm(ev.start))}–${esc(hhmm(ev.end))}</td>
         <td>${esc(ev.title)}${ev.from !== ev.to ? ' <span class="gr-muted">· weekly</span>' : ''}</td></tr>`).join('')}</tbody></table>
       <p class="gr-muted small-note">From the university's room booking system, updated ${esc(dayLabel(App.bookings.updated.slice(0, 10)))}. Some Turkish letters come through as “·” there.</p></div>`
-      : App.bookings ? '<p class="gr-muted small-note">No other bookings on this room that week.</p>' : ''}`;
-  renderGrid($('#room-grid'), blocks, { orientation: orientation(), nowLine: App.roomWeek === weeks[0] });
+      : App.bookings && real ? '<p class="gr-muted small-note">No other bookings on this room that week.</p>' : ''}`;
+  renderGrid($('#room-grid'), blocks, { orientation: orientation(), nowLine: App.roomWeek === thisWeek });
 }
 
 /* ------------------------------------------------------------------ plan B */
@@ -8527,6 +8571,8 @@ function bindEvents() {
   $('#room-grid-wrap').addEventListener('click', (e) => {
     const w = e.target.closest('[data-room-week]');
     if (w) { App.roomWeek = w.dataset.roomWeek; renderRooms(); }
+    const t = e.target.closest('[data-room-term]');
+    if (t) { const room = App.room; setTerm(t.dataset.roomTerm).then(() => { App.room = room; renderRooms(); }); }
   });
 
   $('#room-free').addEventListener('click', (e) => {

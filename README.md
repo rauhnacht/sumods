@@ -101,6 +101,9 @@ scraper/seats.py     seat availability per CRN
   (club events, review hours, extra exams; never who booked it), read from the university's public
   room booking system by `scraper/bookings.py` into `data/bookings.json` every four hours. Some
   Turkish letters arrive from that system as "?"; they're shown as "·".
+  The schedule also lists groups that met only for part of the term, so a week shows just the classes the room
+  system has dated for it. Weeks without classes that the university's data doesn't show (the preparatory year)
+  go into `data/no-classes.json` by hand; the site and the connector both read it.
 - **Guides** — short articles (registration week, finals, this term's dates, how to use each tab)
   written in Markdown in `content/guides/`. `build_guides.py` turns them into `data/guides.json` for the
   Guides tab (`#guide/<slug>` links to one) and `build_pages.py` also writes them as static pages at
