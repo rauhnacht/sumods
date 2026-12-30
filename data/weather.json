@@ -1,18 +1,10 @@
 {
  "schema": 1,
- "updated": "2026-12-30T16:15:55Z",
+ "updated": "2026-12-30T22:02:57Z",
  "il": "İstanbul",
  "ilce": "Tuzla",
  "source": "https://www.mgm.gov.tr/tahmin/il-ve-ilceler.aspx?il=İstanbul&ilce=Tuzla",
  "days": [
-  {
-   "date": "2026-12-30",
-   "min": 5,
-   "max": 12,
-   "code": "partly",
-   "text": "Partly cloudy",
-   "event": "PB"
-  },
   {
    "date": "2026-12-31",
    "min": 6,
